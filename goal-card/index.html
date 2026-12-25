@@ -5,6 +5,15 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Goal Card</title>
 <meta name="claude:search" content="A football career game. You start with a trial, sign for one of the 42 clubs in the four Scottish divisions, or for an invented one, spend wages on Goal Cards and play short top-down scoring chances with the keyboard or touch, in rain, snow, mud and wind, against clubs with their own styles. Claret, sky blue and yellow, with a retro arcade football look. Also: footballer career sim, soccer arcade game, goal cards, transfers, random events.">
+<script>
+/* Installable app: only on the GitHub Pages site, which has the manifest, icons and sw.js beside this file */
+self.APP_SITE=/(\.github\.io|^localhost)$/.test(location.hostname);
+if(APP_SITE){
+  document.head.insertAdjacentHTML('beforeend','<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#430a20"><link rel="icon" type="image/png" sizes="192x192" href="icon-192.png"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Goal Card"><meta name="apple-mobile-web-app-status-bar-style" content="black">');
+  if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+  addEventListener('beforeinstallprompt',e=>{e.preventDefault();self.installAsk=e;dispatchEvent(new Event('can-install'))});
+}
+</script>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700&family=Passion+One:wght@400;700&display=swap" rel="stylesheet">
 <style>
 /* One fixed palette: claret ground, sky panels, yellow for the thing to press */
@@ -58,6 +67,7 @@ input,select{min-height:46px;padding:8px 12px;border:2px solid var(--claret);bor
       <label class="full">Leagues<select id="pworld"><option value="scot">Scottish leagues</option><option value="fake">Invented clubs</option></select></label>
       <label class="full" id="fanrow">Club you support<select id="pfan"></select></label>
       <button class="go" id="start">Start your trial</button>
+      <button type="button" class="quiet full" id="inst" hidden>Install as an app</button>
       <button type="button" class="quiet full" id="fs" hidden>Play full screen</button>
     </form>
   </div>
@@ -1330,13 +1340,18 @@ function titleButtons(){
 }
 function startLabel(){const b=$('#start'),w=$('#pworld').value;delete b.dataset.sure;b.className=conts.length?'quiet':'go';b.textContent=slots[w]?'Start again with a new trial':conts.length?'Start a new career':'Start your trial';$('#fanrow').hidden=w!=='scot'}
 $('#pworld').onchange=startLabel;
-const canFs=()=>phone&&document.fullscreenEnabled&&!!document.documentElement.requestFullscreen;
+const installed=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const showInst=()=>$('#inst').hidden=!self.installAsk||installed();
+addEventListener('can-install',showInst);addEventListener('appinstalled',()=>{self.installAsk=null;showInst()});
+$('#inst').onclick=async()=>{const a=self.installAsk;if(!a)return;self.installAsk=null;a.prompt();try{await a.userChoice}catch(e){}showInst()};
+if(self.APP_SITE)navigator.storage?.persist?.().catch(()=>{}); // ask the browser not to clear careers to save space
+const canFs=()=>phone&&!installed()&&document.fullscreenEnabled&&!!document.documentElement.requestFullscreen;
 $('#fs').onclick=()=>{const p=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen({navigationUI:'hide'});p?.catch?.(()=>{$('#fs').hidden=true})};
 document.addEventListener('fullscreenchange',()=>$('#fs').textContent=document.fullscreenElement?'Leave full screen':'Play full screen');
 function showTitle(){
   $('#app').hidden=true;$('#hud').hidden=true;$('#title').hidden=false;
   if(good(S)){$('#pname').value=S.name;$('#pnum').value=S.num;if(S.world==='scot')$('#pfan').value=S.fan??''}
-  $('#fs').hidden=!canFs();titleButtons();useWorld($('#pworld').value);demo();
+  $('#fs').hidden=!canFs();showInst();titleButtons();useWorld($('#pworld').value);demo();
 }
 $('#newform').onsubmit=e=>{e.preventDefault();const b=$('#start'),w=$('#pworld').value;if(slots[w]&&!b.dataset.sure){b.dataset.sure=1;b.textContent=`This wipes ${slots[w].name}'s career. Press again to confirm`;setTimeout(()=>{if(b.dataset.sure&&!$('#title').hidden)startLabel()},4000);return}
   delete b.dataset.sure;audio();recentV=[];tdiv=null;const fan=$('#pfan').value;newWorld($('#pname').value.trim()||'Jamie Kerr',clamp(parseInt($('#pnum').value)||9,1,99),w,w==='scot'&&fan!==''?+fan:null);trial()};

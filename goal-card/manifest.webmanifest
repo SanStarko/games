@@ -1,0 +1,17 @@
+{
+  "name": "Goal Card",
+  "short_name": "Goal Card",
+  "description": "A football career, from trial to Player of the Year, played through short scoring chances.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#6a1132",
+  "theme_color": "#430a20",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
