@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Soccer Dice</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;600;700&family=Roboto+Condensed:wght@700;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --pitch:#1f6b3a; --pitch2:#1a5e33; --line:rgba(255,255,255,.55);
+    --ink:#f4f7f2; --muted:#bcd3c2; --panel:rgba(8,30,16,.72); --panel2:rgba(255,255,255,.07);
+    --red:#d62f2f; --black:#1b1b1b; --yellow:#f4c81f; --blue:#2463d6; --green:#1e9e4a;
+    --accent:#f4c81f;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;min-height:100%}
+  body{
+    font-family:Inter,system-ui,sans-serif;color:var(--ink);
+    background:
+      repeating-linear-gradient(90deg,var(--pitch) 0 80px,var(--pitch2) 80px 160px);
+    min-height:100vh;
+  }
+  .wrap{max-width:980px;margin:0 auto;padding:20px 16px 40px}
+  h1{font-family:Oswald,sans-serif;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
+     margin:0 0 4px;font-size:clamp(28px,5vw,44px);text-align:center;text-shadow:0 2px 0 rgba(0,0,0,.3)}
+  .sub{text-align:center;color:var(--muted);margin:0 0 20px;font-size:14px}
+  .panel{background:var(--panel);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:18px;backdrop-filter:blur(4px);box-shadow:0 10px 30px rgba(0,0,0,.25)}
+  .hidden{display:none!important}
+  label{font-size:13px;color:var(--muted);display:block;margin-bottom:6px;font-weight:600;letter-spacing:.02em}
+  input[type=text],select{width:100%;padding:10px 12px;border-radius:8px;border:1px solid rgba(255,255,255,.2);
+     background:rgba(0,0,0,.35);color:var(--ink);font:inherit;font-size:15px}
+  select option{background:#123;color:#fff}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media (max-width:640px){.grid2{grid-template-columns:1fr}}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .seg{display:flex;gap:6px;flex-wrap:wrap}
+  .seg button{min-width:46px}
+  button{font:inherit;font-weight:700;cursor:pointer;border:none;border-radius:10px;padding:10px 16px;
+     background:var(--panel2);color:var(--ink);border:1px solid rgba(255,255,255,.18);transition:transform .08s,background .2s}
+  button:hover{background:rgba(255,255,255,.14)}
+  button:active{transform:scale(.97)}
+  button.on{background:var(--accent);color:#1b1b1b;border-color:var(--accent)}
+  button.big{font-family:Oswald,sans-serif;font-size:22px;letter-spacing:.05em;text-transform:uppercase;padding:14px 28px;
+     background:var(--accent);color:#1b1b1b;border-color:#c9a10c;box-shadow:0 4px 0 #9b7c06}
+  button.big:active{box-shadow:0 1px 0 #9b7c06;transform:translateY(3px)}
+  button:disabled{opacity:.45;cursor:default}
+  .toggle{display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none;font-size:15px}
+  .toggle input{width:20px;height:20px;accent-color:var(--accent)}
+  .section{margin-top:16px}
+  .center{text-align:center}
+  .note{font-size:12.5px;color:var(--muted)}
+
+  /* ---------- scoreboard ---------- */
+  .board{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;
+     background:#0b0f0c;border-radius:14px;padding:14px 16px;border:2px solid #2b2b2b;box-shadow:inset 0 0 20px rgba(0,0,0,.8)}
+  .team{display:flex;flex-direction:column;gap:6px;opacity:.55;transition:opacity .3s}
+  .team.active{opacity:1}
+  .team.right{align-items:flex-end;text-align:right}
+  .tname{font-family:Oswald,sans-serif;font-size:clamp(16px,3vw,24px);text-transform:uppercase;letter-spacing:.04em;line-height:1.1}
+  .team.active .tname{color:var(--accent)}
+  .score{font-family:Oswald,sans-serif;font-size:clamp(36px,7vw,58px);font-weight:700;color:#ffb627;
+     text-shadow:0 0 12px rgba(255,170,30,.5);min-width:150px;text-align:center;letter-spacing:.04em}
+  .dots{display:flex;gap:5px;flex-wrap:wrap}
+  .dot{width:11px;height:11px;border-radius:50%;background:#ffb627;box-shadow:0 0 6px rgba(255,170,30,.6)}
+  .dot.used{background:#333;box-shadow:none}
+  .dot.pg{background:#2ecc71;box-shadow:0 0 6px #2ecc71}
+  .dot.pm{background:#e74c3c;box-shadow:0 0 6px #e74c3c}
+  .dot.pe{background:#333;box-shadow:none;outline:1px solid #555}
+  .phase{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.12em;text-transform:uppercase;margin-top:4px}
+
+  /* ---------- table ---------- */
+  .table{display:grid;grid-template-columns:1.1fr 1fr;gap:16px;margin-top:16px}
+  @media (max-width:760px){.table{grid-template-columns:1fr}}
+  .stage{display:flex;flex-direction:column;align-items:center;gap:16px;padding:22px 12px}
+  .prompt{font-family:Oswald,sans-serif;font-size:20px;letter-spacing:.03em;text-align:center;min-height:30px}
+  .prompt b{padding:2px 8px;border-radius:6px}
+
+  .tray{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+  .mini{width:34px;height:34px;border-radius:7px;display:grid;place-items:center;font-size:10px;font-weight:700;
+     opacity:.35;transition:all .25s;border:2px solid transparent;text-transform:uppercase}
+  .mini.cur{opacity:1;transform:translateY(-4px) scale(1.12);border-color:#fff;box-shadow:0 6px 12px rgba(0,0,0,.4)}
+  .path{display:flex;gap:4px;align-items:center;flex-wrap:wrap;justify-content:center;min-height:22px;font-size:12px;color:var(--muted)}
+  .chip{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:middle;border:1px solid rgba(255,255,255,.4)}
+
+  /* ---------- 3D die ---------- */
+  .scene{width:170px;height:170px;perspective:700px;margin:10px 0}
+  .cube{width:100%;height:100%;position:relative;transform-style:preserve-3d;
+     transition:transform 1.3s cubic-bezier(.15,.75,.25,1)}
+  .cube.swap{animation:swap .35s ease}
+  @keyframes swap{0%{scale:1}50%{scale:.8}100%{scale:1}}
+  .face{position:absolute;inset:0;border-radius:30px;display:flex;align-items:center;justify-content:center;
+     padding:16px;text-align:center;font-family:'Roboto Condensed','Arial Narrow',sans-serif;font-weight:800;font-size:22px;line-height:1.08;
+     text-transform:uppercase;letter-spacing:.04em;backface-visibility:hidden;color:#f2f2f2;
+     text-shadow:0 1px 0 rgba(0,0,0,.35),0 -1px 0 rgba(255,255,255,.25);
+     background-image:radial-gradient(circle at 28% 22%,rgba(255,255,255,.38),rgba(255,255,255,0) 45%),
+                      radial-gradient(circle at 75% 85%,rgba(0,0,0,.25),rgba(0,0,0,0) 55%);
+     box-shadow:inset 0 0 14px rgba(0,0,0,.35),inset 0 2px 3px rgba(255,255,255,.35)}
+  .face.c-yellow{color:#141414;text-shadow:0 1px 0 rgba(255,255,255,.45)}
+  .face.c-black{background-image:radial-gradient(circle at 28% 22%,rgba(255,255,255,.22),rgba(255,255,255,0) 45%)}
+  .face .em{display:inline-block;padding:7px 4px;border-top:3px solid currentColor;border-bottom:3px solid currentColor;font-size:27px;letter-spacing:.06em}
+  .face .w{display:block}
+  .core{position:absolute;inset:8px;transform-style:preserve-3d}
+  .core div{position:absolute;inset:0;border-radius:4px}
+  .core div:nth-child(1){transform:translateZ(76px)} .core div:nth-child(2){transform:rotateY(180deg) translateZ(76px)}
+  .core div:nth-child(3){transform:rotateY(90deg) translateZ(76px)} .core div:nth-child(4){transform:rotateY(-90deg) translateZ(76px)}
+  .core div:nth-child(5){transform:rotateX(90deg) translateZ(76px)} .core div:nth-child(6){transform:rotateX(-90deg) translateZ(76px)}
+  .f0{transform:translateZ(85px)}
+  .f1{transform:rotateY(180deg) translateZ(85px)}
+  .f2{transform:rotateY(90deg) translateZ(85px)}
+  .f3{transform:rotateY(-90deg) translateZ(85px)}
+  .f4{transform:rotateX(90deg) translateZ(85px)}
+  .f5{transform:rotateX(-90deg) translateZ(85px)}
+  .shadow{width:140px;height:18px;border-radius:50%;background:radial-gradient(rgba(0,0,0,.45),transparent 70%);margin-top:-6px}
+
+  .c-red{background:var(--red);color:#fff}
+  .c-black{background:var(--black);color:#fff}
+  .c-yellow{background:var(--yellow);color:#1b1b1b}
+  .c-blue{background:var(--blue);color:#fff}
+  .c-green{background:var(--green);color:#fff}
+
+  .result{font-family:Oswald,sans-serif;font-size:26px;min-height:36px;text-align:center;letter-spacing:.03em}
+  .result.goal{color:#ffd84d;font-size:42px;animation:pop .6s ease}
+  .result.bad{color:#ff8b7a}
+  @keyframes pop{0%{transform:scale(.4);opacity:0}60%{transform:scale(1.25)}100%{transform:scale(1);opacity:1}}
+
+  /* ---------- log ---------- */
+  .log{max-height:470px;overflow:auto;display:flex;flex-direction:column;gap:6px;padding-right:4px}
+  .log h3{margin:0 0 6px;font-family:Oswald,sans-serif;letter-spacing:.06em;text-transform:uppercase;font-size:16px;color:var(--muted)}
+  .entry{font-size:14px;padding:7px 10px;border-radius:8px;background:rgba(255,255,255,.05);border-left:4px solid #666}
+  .entry.goal{background:rgba(255,216,77,.16);border-left-color:#ffd84d;font-weight:700}
+  .entry.lost{border-left-color:#e74c3c}
+  .entry.sep{background:none;border:none;color:var(--muted);font-size:12px;letter-spacing:.1em;text-transform:uppercase;padding:8px 0 0}
+  .entry .who{font-weight:700}
+
+  /* ---------- coin ---------- */
+  .coinwrap{perspective:600px;width:150px;height:150px;margin:10px auto}
+  .coin{width:100%;height:100%;position:relative;transform-style:preserve-3d;transition:transform 2s cubic-bezier(.2,.7,.2,1)}
+  .side{position:absolute;inset:0;border-radius:50%;display:grid;place-items:center;text-align:center;padding:16px;
+     font-family:Oswald,sans-serif;font-weight:700;font-size:17px;text-transform:uppercase;backface-visibility:hidden;
+     background:radial-gradient(circle at 35% 30%,#fff3b0,#e0b52a 55%,#a77d0d);color:#4a3600;
+     box-shadow:inset 0 0 0 6px #c7981a,inset 0 0 0 9px #f1d36a}
+  .side.tails{transform:rotateY(180deg);background:radial-gradient(circle at 35% 30%,#f2f2f2,#b9b9b9 55%,#7d7d7d);color:#2a2a2a;
+     box-shadow:inset 0 0 0 6px #9a9a9a,inset 0 0 0 9px #dcdcdc}
+
+  /* ---------- editor ---------- */
+  details{margin-top:14px}
+  summary{cursor:pointer;font-weight:700;font-size:15px}
+  .ed{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:12px}
+  .edcard{background:rgba(0,0,0,.25);border-radius:10px;padding:10px}
+  .edcard h4{margin:0 0 8px;display:flex;align-items:center;gap:8px;font-family:Oswald,sans-serif;text-transform:uppercase;letter-spacing:.05em}
+  .edcard select{font-size:13px;padding:6px 8px;margin-bottom:5px}
+  .guess{font-size:11px;color:var(--accent);margin:-2px 0 6px 2px}
+
+  /* ---------- mode picker ---------- */
+  .modes{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  @media (max-width:640px){.modes{grid-template-columns:1fr}}
+  .mode{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;padding:14px;font-weight:400}
+  .mode b{font-family:Oswald,sans-serif;font-size:20px;text-transform:uppercase;letter-spacing:.04em}
+  .mode span{font-size:13px;color:var(--muted)}
+  .mode.on{background:rgba(244,200,31,.16);color:var(--ink);border:2px solid var(--accent)}
+  .mode.on span{color:var(--ink)}
+  .mdice{display:flex;gap:5px}
+  .mdice i{width:22px;height:22px;border-radius:5px;display:grid;place-items:center;font-style:normal;font-weight:900;font-size:13px}
+  .rules{padding-left:18px;line-height:1.5;margin:8px 0 0}
+  .rules b{color:var(--ink)}
+
+  /* ---------- Rola cubes: cream plastic, coloured print ---------- */
+  :root{--cream:#ecc764;--r-red:#c8281d;--r-brown:#6d3a1b;--r-blue:#22307e;--r-orange:#f0821a;--r-green:#1f8a3b;--r-black:#161616}
+  .rc-red{background:var(--cream);color:var(--r-red)} .rc-brown{background:var(--cream);color:var(--r-brown)}
+  .rc-blue{background:var(--cream);color:var(--r-blue)} .rc-orange{background:var(--cream);color:var(--r-orange)}
+  .rc-green{background:var(--cream);color:var(--r-green)} .rc-black{background:var(--cream);color:var(--r-black)}
+  .t-red{color:#ff7a6e!important}.t-green{color:#6fe08f!important}.t-orange{color:#ffae5c!important}.t-black{color:#ddd!important}
+  .face.rola{font-family:Arial,Helvetica,sans-serif;font-weight:700;letter-spacing:.03em;font-size:23px;line-height:1.12;
+     text-shadow:0 1px 0 rgba(255,255,255,.35);flex-direction:column;padding:12px;
+     background-image:radial-gradient(circle at 28% 22%,rgba(255,255,255,.45),rgba(255,255,255,0) 45%),
+                      radial-gradient(circle at 78% 85%,rgba(120,70,0,.22),rgba(0,0,0,0) 55%);
+     box-shadow:inset 0 0 14px rgba(120,80,0,.35),inset 0 2px 3px rgba(255,255,255,.5)}
+  .face.rola .ln{display:block}
+  .face.rola .ast{font-size:40px;line-height:.75;display:inline-block;vertical-align:-6px}
+  .face.rola .sun{position:relative;display:grid;place-items:center;width:132px;height:132px}
+  .face.rola .sun svg{position:absolute;inset:0;width:100%;height:100%}
+  .face.rola .sun b{position:relative;font-size:21px}
+  .face.rola svg.arr{width:70px;height:34px;display:block}
+  .face.rola svg.flag{width:46px;height:46px;display:block;margin-bottom:4px}
+  .face.rola .sm{font-size:18px}
+
+  .final{text-align:center;padding:10px}
+  .final .big-t{font-family:Oswald,sans-serif;font-size:clamp(26px,5vw,40px);text-transform:uppercase;color:var(--accent);margin:6px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>⚽ Soccer Dice</h1>
+  <p class="sub" id="subline">Roll the dice, follow the instructions, and score.</p>
+
+  <!-- ===================== SETUP ===================== -->
+  <section id="setup" class="panel">
+    <label>Game</label>
+    <div class="modes" id="modes">
+      <button class="mode" data-mode="classic">
+        <span class="mdice"><i class="c-red"></i><i class="c-black"></i><i class="c-yellow"></i><i class="c-blue"></i><i class="c-green"></i></span>
+        <b>Football Dice</b><span>5 coloured dice · Green is the shooting dice</span>
+      </button>
+      <button class="mode" data-mode="rola">
+        <span class="mdice"><i class="rc-red">✱</i><i class="rc-brown">✱</i><i class="rc-blue">✱</i><i class="rc-orange">✱</i><i class="rc-green">✱</i><i class="rc-black">✱</i></span>
+        <b>Rola Soccer</b><span>6 cubes · forwards, midfield, backs, striker, tackle, goalkeeper</span>
+      </button>
+    </div>
+    <details id="rolaRules" class="hidden">
+      <summary>How Rola Soccer plays</summary>
+      <ul class="note rules">
+        <li>Kick off on the <b class="t-red">Forwards</b> cube and follow the cubes until you lose the ball.</li>
+        <li>An asterisk <b>✱</b> means the ball goes to the other side: <b>Foul</b> and <b>Off side</b> give them a free kick from the same cube, <b>Throw ✱ opp. striker</b> hands them the Striker cube.</li>
+        <li><b>Tackle</b> → roll the <b class="t-green">Tackle</b> cube: <b>Evade</b> keeps the ball, <b>Robbed</b> gives it to the opposition on the cube you were on before the tackle.</li>
+        <li><b>Striker</b> → roll the <b class="t-orange">Striker</b> cube. <b>Shoot</b> → roll the <b class="t-black">Goalkeeper</b> cube.</li>
+        <li><b>Saved ✱</b> gives the ball to the opposition's forward or striker. <b>Rebound to striker</b> lets you throw the Striker cube again. <b>Corner</b> is taken on the Striker cube.</li>
+        <li><b>Penalty</b>: three throws of the Goalkeeper cube. If none is a goal, play on from the third throw.</li>
+        <li>After a goal the other side kicks off.</li>
+      </ul>
+    </details>
+
+    <div class="grid2 section">
+      <div><label for="teamA">Team 1</label><input id="teamA" type="text" maxlength="28" value="Home"></div>
+      <div><label for="teamB">Team 2</label><input id="teamB" type="text" maxlength="28" value="Away"></div>
+    </div>
+    <div class="section">
+      <label>Match length</label>
+      <div class="seg" id="lenType">
+        <button data-len="turns">Turns per team</button>
+        <button data-len="goals">First to … goals</button>
+      </div>
+      <div class="seg" id="attSeg" style="margin-top:8px"></div>
+      <div class="note" style="margin-top:6px" id="lenNote"></div>
+    </div>
+    <div class="section" id="pensRow">
+      <label class="toggle"><input type="checkbox" id="pensOn" checked> Penalty shootout if it's a draw</label>
+    </div>
+    <div class="section">
+      <label class="toggle"><input type="checkbox" id="quick"> Quick rolls (shorter dice animation)</label>
+    </div>
+
+    <details>
+      <summary>Edit dice faces</summary>
+      <p class="note">Faces marked <span style="color:var(--accent)">guess</span> couldn't be confirmed from the photos. Change any face here; your choices are remembered in this browser.</p>
+      <div class="ed" id="editor"></div>
+      <div class="row" style="margin-top:10px"><button id="resetFaces">Reset to defaults</button></div>
+    </details>
+
+    <div class="center section"><button class="big" id="toToss">Toss the coin</button></div>
+  </section>
+
+  <!-- ===================== TOSS ===================== -->
+  <section id="toss" class="panel hidden center">
+    <h2 style="font-family:Oswald;text-transform:uppercase;letter-spacing:.05em;margin:0">Coin toss</h2>
+    <p class="note" id="tossNote">Heads: Team 1 kicks off · Tails: Team 2 kicks off</p>
+    <div class="coinwrap"><div class="coin" id="coin">
+      <div class="side heads" id="headsSide">Heads</div>
+      <div class="side tails" id="tailsSide">Tails</div>
+    </div></div>
+    <div class="result" id="tossResult"></div>
+    <div class="row" style="justify-content:center;margin-top:10px">
+      <button class="big" id="flip">Flip</button>
+      <button class="big hidden" id="kickoff">Kick off</button>
+    </div>
+    <div style="margin-top:12px"><button id="backSetup">← Back to setup</button></div>
+  </section>
+
+  <!-- ===================== MATCH ===================== -->
+  <section id="match" class="hidden">
+    <div class="board">
+      <div class="team" id="tA"><div class="tname" id="nA"></div><div class="dots" id="dA"></div></div>
+      <div><div class="score" id="score">0 - 0</div><div class="phase" id="phase"></div></div>
+      <div class="team right" id="tB"><div class="tname" id="nB"></div><div class="dots" id="dB" style="justify-content:flex-end"></div></div>
+    </div>
+
+    <div class="table">
+      <div class="panel stage">
+        <div class="tray" id="tray"></div>
+        <div class="prompt" id="prompt"></div>
+        <div class="scene"><div class="cube" id="cube">
+          <div class="core" id="core"><div></div><div></div><div></div><div></div><div></div><div></div></div>
+          <div class="face f0"></div><div class="face f1"></div><div class="face f2"></div>
+          <div class="face f3"></div><div class="face f4"></div><div class="face f5"></div>
+        </div></div>
+        <div class="shadow"></div>
+        <div class="result" id="result"></div>
+        <div class="path" id="path"></div>
+        <button class="big" id="rollBtn">Roll</button>
+        <div id="finalBox" class="final hidden">
+          <div class="big-t" id="finalText"></div>
+          <div class="row" style="justify-content:center;margin-top:10px">
+            <button class="big" id="rematch">Rematch</button>
+            <button id="newMatch">New setup</button>
+          </div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="log" id="log"><h3>Commentary</h3></div>
+        <div style="margin-top:12px"><button id="abandon">Abandon match</button></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+/* ======================= HELPERS ======================= */
+const $ = id => document.getElementById(id);
+function load(key, fallback){ try{ const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; }catch(e){ return fallback; } }
+function save(key, val){ try{ localStorage.setItem(key, JSON.stringify(val)); }catch(e){} }
+
+/* ======================= FOOTBALL DICE (classic) ======================= */
+// k: move · again · shoot (to the shooting dice) · lost (other side kicks off) · goal · miss
+const CLASSIC_ACTIONS = {
+  through_yellow:{t:'Through ball', to:'yellow', k:'move'},
+  inside_blue:   {t:'Inside pass', to:'blue', k:'move'},
+  pass_black:    {t:'Pass', to:'black', k:'move'},
+  pass_yellow:   {t:'Pass', to:'yellow', k:'move'},
+  pass_blue:     {t:'Pass', to:'blue', k:'move'},
+  through_green: {t:'Through ball', to:'green', k:'shoot'},
+  cross_green:   {t:'Cross', to:'green', k:'shoot'},
+  fk_yellow:     {t:'Free kick', to:'yellow', k:'move'},
+  throw_blue:    {t:'Throw in', to:'blue', k:'move'},
+  back_red:      {t:'Pass back', to:'red', k:'move'},
+  back_black:    {t:'Pass back', to:'black', k:'move'},
+  dribble:       {t:'Dribble – throw again', k:'again', dt:'Dribble throw again'},
+  shoot:         {t:'Shoot!', k:'shoot', dt:'Shoot', em:true},
+  header:        {t:'Header at goal', k:'shoot'},
+  penalty:       {t:'Penalty!', k:'shoot', dt:'Penalty', em:true},
+  oppnt_yellow:  {t:'Opponent shown yellow card – free shot', k:'shoot', dt:'Oppnt shown yellow card'},
+  corner:        {t:'Corner – header at goal', k:'shoot'},
+  tackled:       {t:'Tackled and lost', k:'lost'},
+  offside:       {t:'Offside', k:'lost', dt:'Off side'},
+  booked:        {t:'Booked – yellow card', k:'lost'},
+  goal_kick:     {t:'Goal kick', k:'lost'},
+  goal:  {t:'GOAL!', k:'goal', dt:'Goal', em:true},
+  saved: {t:'Saved', k:'miss'},
+  over:  {t:'Over the bar', k:'miss', dt:'Over bar'},
+  wide:  {t:'Wide', k:'miss'},
+  post:  {t:'Hit the post', k:'miss'},
+};
+const CLASSIC_GREEN = ['goal','saved','over','wide','post'];
+
+/* ======================= ROLA SOCCER ======================= */
+// dt: printed text, lines split by |, * = asterisk.
+// turnover.to: a cube, 'same' (where the foul happened) or 'prev' (cube before the tackle)
+const ROLA_ACTIONS = {
+  striker:     {t:'Striker', dt:'Striker', icon:'sun', k:'move', to:'orange'},
+  tackle:      {t:'Tackle!', dt:'Tackle', icon:'tackle', k:'move', to:'green'},
+  foul:        {t:'Foul – free kick to the opposition', dt:'Foul|*', k:'turnover', to:'same'},
+  offside:     {t:'Off side – free kick to the opposition', dt:'Off|side|*', k:'turnover', to:'same'},
+  pass_back:   {t:'Pass to back', dt:'Pass|to|back', k:'move', to:'blue'},
+  pass_mid:    {t:'Pass to midfield', dt:'Pass to|mid|field', k:'move', to:'brown'},
+  sq_pass_mid: {t:'Square pass to midfield', dt:'Sq. pass|to mid|field', k:'move', to:'brown'},
+  pass_fwd:    {t:'Pass to forward', dt:'Pass|to|forward', k:'move', to:'red'},
+  header_fwd:  {t:'Header to forward', dt:'Header|to|forward', k:'move', to:'red'},
+  throw_opp:   {t:'Throw in to the opposition – their striker', dt:'Throw|* opp.|striker', k:'turnover', to:'orange'},
+  shoot:       {t:'Shoot!', dt:'Shoot', em:true, k:'move', to:'black'},
+  penalty:     {t:'Penalty!', dt:'Penalty', em:true, k:'penalty'},
+  corner:      {t:'Corner', dt:'Corner', icon:'flag', k:'move', to:'orange'},
+  robbed:      {t:'Robbed', dt:'Robbed|*', k:'turnover', to:'prev'},
+  evade_mid:   {t:'Evades the tackle – to midfield', dt:'Evade|to mid|field', k:'move', to:'brown'},
+  evade_str:   {t:'Evades the tackle – to the striker', dt:'Evade|to|striker', k:'move', to:'orange'},
+  evade_fwd:   {t:'Evades the tackle – to forward', dt:'Evade|to|forward', k:'move', to:'red'},
+  goal:        {t:'GOAL!', dt:'Goal', em:true, k:'goal'},
+  saved_fwd:   {t:'Saved – to the opposition forward', dt:'Saved|<span class="sm">to opp.</span>|<span class="sm">forward</span>', k:'turnover', to:'red'},
+  saved_str:   {t:'Saved – to the opposition striker', dt:'Saved|<span class="sm">to opp.</span>|<span class="sm">striker</span>', k:'turnover', to:'orange'},
+  rebound:     {t:'Rebound to striker', dt:'Rebound|to|striker', k:'move', to:'orange'},
+};
+
+const MODES = {
+  classic: {
+    title:'Football Dice', sub:'Five dice. Start on Red, follow the instructions, and get to the Green shooting dice.',
+    dice:['red','black','yellow','blue','green'],
+    label:{red:'Red',black:'Black',yellow:'Yellow',blue:'Blue',green:'Green'},
+    short:{red:'Red',black:'Bla',yellow:'Yel',blue:'Blu',green:'Gre'},
+    start:'red', shootDie:'green', noun:'dice', actions:CLASSIC_ACTIONS, key:'sd_faces2',
+    restrict:{green:CLASSIC_GREEN},
+    defaults:{
+      red:    ['through_yellow','inside_blue','through_green','dribble','tackled','pass_black'],
+      black:  ['shoot','fk_yellow','through_green','dribble','throw_blue','back_red'],
+      yellow: ['tackled','penalty','back_black','offside','shoot','dribble'],
+      blue:   ['back_red','header','shoot','oppnt_yellow','tackled','corner'],
+      green:  ['saved','goal','over','goal','wide','post'],
+    },
+    guesses:{red:[5], yellow:[5], blue:[5], green:[5]},
+  },
+  rola: {
+    title:'Rola Soccer', sub:'Six cubes. Kick off on the Forwards cube, work it to the Striker and beat the Goalkeeper.',
+    dice:['red','brown','blue','orange','green','black'],
+    label:{red:'Forwards',brown:'Midfield',blue:'Backs',orange:'Striker',green:'Tackle',black:'Goalkeeper'},
+    short:{red:'FWD',brown:'MID',blue:'BCK',orange:'STR',green:'TKL',black:'GK'},
+    start:'red', shootDie:'black', noun:'cube', actions:ROLA_ACTIONS, key:'sd_rola1',
+    restrict:{},
+    defaults:{
+      red:    ['striker','foul','tackle','pass_back','offside','pass_mid'],
+      brown:  ['pass_back','sq_pass_mid','pass_fwd','striker','tackle','foul'],
+      blue:   ['throw_opp','header_fwd','foul','pass_mid','tackle','pass_fwd'],
+      orange: ['shoot','pass_mid','tackle','penalty','shoot','offside'],
+      green:  ['robbed','evade_mid','evade_str','robbed','robbed','evade_fwd'],
+      black:  ['goal','saved_fwd','saved_str','rebound','corner','goal'],
+    },
+    guesses:{red:[4,5], brown:[2,3,4,5], blue:[3,4,5], orange:[4,5], green:[3,4,5], black:[5]},
+  },
+};
+
+/* ======================= SETTINGS / STATE ======================= */
+const settings = Object.assign({teamA:'Home', teamB:'Away', attacks:5, goals:3, len:'turns', pens:true, quick:false, mode:'classic'}, load('sd_settings', {}));
+if(!MODES[settings.mode]) settings.mode = 'classic';
+const G = () => MODES[settings.mode];
+const facesByMode = {};
+for(const [m, cfg] of Object.entries(MODES)){
+  let f = load(cfg.key, null);
+  if(!f || !cfg.dice.every(d=>Array.isArray(f[d]) && f[d].length===6 && f[d].every(x=>cfg.actions[x]))) f = JSON.parse(JSON.stringify(cfg.defaults));
+  facesByMode[m] = f;
+}
+const faces = () => facesByMode[settings.mode];
+const act = id => G().actions[id];
+const dieName = d => `${G().label[d]} ${G().noun}`;
+const chipCls = d => settings.mode==='rola' ? `rc-${d}` : `c-${d}`;
+
+function actionLabel(id, mode=settings.mode){
+  const a = MODES[mode].actions[id]; if(!a) return '?';
+  if(mode==='rola') return a.t;
+  return a.to ? `${a.t} to ${MODES.classic.label[a.to]}` : a.t;
+}
+
+/* ======================= SETUP UI ======================= */
+$('teamA').value = settings.teamA; $('teamB').value = settings.teamB;
+$('pensOn').checked = settings.pens; $('quick').checked = settings.quick;
+
+document.querySelectorAll('#modes .mode').forEach(b=> b.onclick = ()=>{ settings.mode = b.dataset.mode; save('sd_settings', settings); renderSetup(); });
+document.querySelectorAll('#lenType button').forEach(b=> b.onclick = ()=>{ settings.len = b.dataset.len; renderSetup(); });
+
+function renderSetup(){
+  document.querySelectorAll('#modes .mode').forEach(b=> b.classList.toggle('on', b.dataset.mode===settings.mode));
+  document.querySelectorAll('#lenType button').forEach(b=> b.classList.toggle('on', b.dataset.len===settings.len));
+  $('rolaRules').classList.toggle('hidden', settings.mode!=='rola');
+  $('subline').textContent = G().sub;
+  const seg = $('attSeg'); seg.innerHTML = '';
+  const turns = settings.len==='turns';
+  (turns ? [3,4,5,6,8,10] : [1,2,3,5,7,10]).forEach(n=>{
+    const b = document.createElement('button'); b.textContent = n;
+    if(n === (turns ? settings.attacks : settings.goals)) b.classList.add('on');
+    b.onclick = ()=>{ if(turns) settings.attacks = n; else settings.goals = n; renderSetup(); };
+    seg.appendChild(b);
+  });
+  $('lenNote').textContent = turns
+    ? (settings.mode==='rola'
+        ? 'A turn is one spell of possession: it starts when your side gets the ball and ends when you score or lose it.'
+        : 'Each turn starts on the Red dice and ends with a shot, a turnover or a booking.')
+    : 'The first side to reach this many goals wins.';
+  $('pensRow').classList.toggle('hidden', !turns);
+  renderEditor();
+}
+
+function renderEditor(){
+  const ed = $('editor'); ed.innerHTML = '';
+  const cfg = G(), f = faces();
+  cfg.dice.forEach(d=>{
+    const card = document.createElement('div'); card.className = 'edcard';
+    card.innerHTML = `<h4><span class="chip ${chipCls(d)}"></span>${dieName(d)}</h4>`;
+    const opts = cfg.restrict[d] || Object.keys(cfg.actions).filter(k=> !Object.values(cfg.restrict).flat().includes(k));
+    f[d].forEach((id,i)=>{
+      const s = document.createElement('select');
+      opts.forEach(o=>{ const op = document.createElement('option'); op.value=o; op.textContent=actionLabel(o); if(o===id) op.selected=true; s.appendChild(op); });
+      s.onchange = ()=>{ f[d][i] = s.value; save(cfg.key, f); };
+      card.appendChild(s);
+      if((cfg.guesses[d]||[]).includes(i)){ const g=document.createElement('div'); g.className='guess'; g.textContent='↑ guess'; card.appendChild(g); }
+    });
+    ed.appendChild(card);
+  });
+}
+$('resetFaces').onclick = ()=>{ facesByMode[settings.mode] = JSON.parse(JSON.stringify(G().defaults)); save(G().key, faces()); renderEditor(); };
+renderSetup();
+
+function readSettings(){
+  settings.teamA = $('teamA').value.trim() || 'Home';
+  settings.teamB = $('teamB').value.trim() || 'Away';
+  settings.pens = $('pensOn').checked; settings.quick = $('quick').checked;
+  save('sd_settings', settings);
+}
+
+/* ======================= COIN TOSS ======================= */
+let coinRot = 0, starter = 0;
+$('toToss').onclick = ()=>{
+  readSettings();
+  $('headsSide').textContent = settings.teamA; $('tailsSide').textContent = settings.teamB;
+  $('tossNote').textContent = `Heads: ${settings.teamA} · Tails: ${settings.teamB}`;
+  $('tossResult').textContent = ''; $('flip').classList.remove('hidden'); $('kickoff').classList.add('hidden');
+  show('toss');
+};
+$('backSetup').onclick = ()=> show('setup');
+$('flip').onclick = ()=>{
+  $('flip').disabled = true;
+  starter = Math.random()<0.5 ? 0 : 1;
+  coinRot = Math.ceil(coinRot/360)*360 + 360*6 + (starter===1 ? 180 : 0);
+  $('coin').style.transform = `rotateY(${coinRot}deg)`;
+  setTimeout(()=>{
+    $('tossResult').textContent = `${starter===0?'Heads':'Tails'} – ${teamName(starter)} kick off!`;
+    $('flip').disabled = false; $('flip').classList.add('hidden'); $('kickoff').classList.remove('hidden');
+  }, 2050);
+};
+$('kickoff').onclick = ()=> startMatch();
+
+function show(id){ ['setup','toss','match'].forEach(s=> $(s).classList.toggle('hidden', s!==id)); window.scrollTo({top:0,behavior:'smooth'}); }
+function teamName(i){ return i===0 ? settings.teamA : settings.teamB; }
+
+/* ======================= DIE RENDERING ======================= */
+const cube = $('cube');
+const faceEls = [...cube.querySelectorAll('.face')];
+const ORIENT = [[0,0],[0,180],[0,-90],[0,90],[-90,0],[90,0]];
+let spin = 0, curShown = null;
+
+const SUN = (()=>{ const p=[]; for(let i=0;i<36;i++){ const a=i*Math.PI/18, r=i%2?40:50; p.push((Math.sin(a)*r).toFixed(1)+','+(-Math.cos(a)*r).toFixed(1)); }
+  return `<svg viewBox="-52 -52 104 104"><polygon points="${p.join(' ')}" fill="currentColor"/><circle r="37" fill="var(--cream)"/><circle r="37" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>`; })();
+const ARR_DOWN = `<svg class="arr" viewBox="0 0 70 34"><path d="M22 3h26v13h14L35 31 8 16h14z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg>`;
+const ARR_UP   = `<svg class="arr" viewBox="0 0 70 34"><path d="M22 31h26V18h14L35 3 8 18h14z" fill="currentColor"/></svg>`;
+const FLAG     = `<svg class="flag" viewBox="0 0 46 46"><line x1="8" y1="4" x2="8" y2="44" stroke="currentColor" stroke-width="3"/><path d="M10 6l26 9-26 9z" fill="currentColor"/></svg>`;
+
+function rolaFace(a){
+  if(a.em) return `<span class="em">${a.dt}</span>`;
+  if(a.icon==='sun') return `<span class="sun">${SUN}<b>${a.dt}</b></span>`;
+  if(a.icon==='tackle') return `${ARR_DOWN}<span class="ln" style="margin:4px 0">${a.dt}</span>${ARR_UP}`;
+  if(a.icon==='flag') return `${FLAG}<span class="ln">${a.dt}</span>`;
+  return a.dt.split('|').map(l=>`<span class="ln">${l.replace('*','<span class="ast">*</span>')}</span>`).join('');
+}
+function classicFace(el, a){
+  const txt = a.dt || (a.to ? `${a.t} to ${MODES.classic.label[a.to]}` : a.t.replace(/[–!]/g,' ').replace(/\s+/g,' ').trim());
+  if(a.em) return `<span class="em">${txt}</span>`;
+  const words = txt.split(' ').reduce((acc,w)=>{ if(w.toLowerCase()==='to' && acc.length) acc[acc.length-1] += ' '+w; else acc.push(w); return acc; }, []);
+  el.style.fontSize = words.length >= 4 ? '20px' : words.length === 3 ? '22px' : '25px';
+  return `<span>${words.map(w=>`<span class="w">${w}</span>`).join('')}</span>`;
+}
+
+function paintDie(d){
+  const rola = settings.mode==='rola';
+  faceEls.forEach((el,i)=>{
+    const a = act(faces()[d][i]);
+    el.className = `face f${i} ${chipCls(d)}${rola?' rola':''}`;
+    el.style.fontSize = '';
+    el.innerHTML = rola ? rolaFace(a) : classicFace(el, a);
+  });
+  const coreBg = rola ? 'var(--cream)' : `var(--${d})`;
+  document.querySelectorAll('#core div').forEach(c=> c.style.background = coreBg);
+  if(curShown !== d){ cube.classList.remove('swap'); void cube.offsetWidth; cube.classList.add('swap'); }
+  curShown = d;
+  renderTray(d);
+}
+function rollDie(){
+  const idx = Math.floor(Math.random()*6);
+  spin += 2 + Math.floor(Math.random()*2);
+  const [x,y] = ORIENT[idx];
+  const dur = settings.quick ? 0.55 : 1.3;
+  cube.style.transitionDuration = dur + 's';
+  cube.style.transform = `rotateX(${x + 360*spin}deg) rotateY(${y + 360*(spin+1)}deg)`;
+  return new Promise(r=> setTimeout(()=> r(idx), dur*1000 + 60));
+}
+function renderTray(cur){
+  $('tray').innerHTML = G().dice.map(d=>`<div class="mini ${chipCls(d)} ${d===cur?'cur':''}" title="${dieName(d)}">${G().short[d]}</div>`).join('');
+}
+
+/* ======================= MATCH ======================= */
+let M = null, busy = false;
+
+function startMatch(){
+  const g = G();
+  M = { score:[0,0], used:[0,0], team:starter, die:g.start, prev:g.start, path:[g.start],
+        phase:'play', pens:[[],[]], penFirst:starter, n:settings.attacks, penLeft:0 };
+  $('log').innerHTML = '<h3>Commentary</h3>';
+  $('nA').textContent = settings.teamA; $('nB').textContent = settings.teamB;
+  $('finalBox').classList.add('hidden'); $('rollBtn').classList.remove('hidden'); $('rollBtn').disabled = false;
+  setResult('');
+  cube.style.transitionDuration='0s'; cube.style.transform='rotateX(0deg) rotateY(0deg)'; spin=0; curShown=null;
+  show('match');
+  logSep(`${g.title} · Kick off – ${teamName(M.team)}`);
+  paintDie(g.start); update();
+}
+
+const turnsMode = () => settings.len==='turns';
+
+function update(){
+  $('score').textContent = `${M.score[0]} - ${M.score[1]}`;
+  $('tA').classList.toggle('active', M.team===0 && M.phase!=='over');
+  $('tB').classList.toggle('active', M.team===1 && M.phase!=='over');
+  if(M.phase==='shootout'){
+    $('phase').textContent = 'Penalty shootout';
+    $('dA').innerHTML = penDots(0); $('dB').innerHTML = penDots(1);
+  } else {
+    $('phase').textContent = M.phase==='over' ? 'Full time'
+      : turnsMode() ? `Turn ${Math.min(M.used[M.team]+1, M.n)} of ${M.n}` : `First to ${settings.goals}`;
+    $('dA').innerHTML = turnsMode() ? attDots(0) : ''; $('dB').innerHTML = turnsMode() ? attDots(1) : '';
+  }
+  $('path').innerHTML = M.phase==='play' ? M.path.map(d=>`<span class="chip ${chipCls(d)}"></span>`).join(' → ') : '';
+  const who = `<span>${teamName(M.team)}</span>`, sd = G().shootDie;
+  if(M.phase==='play'){
+    const extra = M.penLeft>0 ? ` (penalty – attempt ${4-M.penLeft} of 3)` : '';
+    $('prompt').innerHTML = `${who}: roll the <b class="${chipCls(M.die)}">${G().label[M.die]}</b> ${G().noun}${extra}`;
+  }
+  else if(M.phase==='shootout') $('prompt').innerHTML = `${who} to take a penalty – roll the <b class="${chipCls(sd)}">${G().label[sd]}</b> ${G().noun}`;
+  else $('prompt').innerHTML = '';
+}
+function attDots(t){ let s=''; for(let i=0;i<M.n;i++) s+=`<span class="dot ${i<M.used[t]?'used':''}"></span>`; return s; }
+function penDots(t){
+  const p = M.pens[t]; const len = Math.max(5, M.pens[0].length, M.pens[1].length); let s='';
+  for(let i=0;i<len;i++) s += `<span class="dot ${i<p.length ? (p[i]?'pg':'pm') : 'pe'}"></span>`;
+  return s;
+}
+function log(text, cls=''){
+  const e = document.createElement('div'); e.className = 'entry ' + cls; e.innerHTML = text;
+  $('log').appendChild(e); $('log').scrollTop = $('log').scrollHeight;
+}
+function logSep(text){ log(text, 'sep'); }
+function setResult(text, cls=''){ const r=$('result'); r.className='result'; void r.offsetWidth; r.className='result '+cls; r.textContent=text; }
+
+$('rollBtn').onclick = async ()=>{
+  if(busy || !M || M.phase==='over' || M.wait) return;
+  busy = true; $('rollBtn').disabled = true; setResult('');
+  const die = M.phase==='shootout' ? G().shootDie : M.die;
+  const idx = await rollDie();
+  const id = faces()[die][idx];
+  if(M.phase==='shootout') handlePen(id); else handlePlay(id);
+  busy = false; $('rollBtn').disabled = M.phase==='over' || !!M.wait;
+};
+
+function go(to){ M.prev = M.die; M.die = to; M.path.push(to); paintDie(to); }
+
+function handlePlay(id){
+  const a = act(id), who = `<span class="who">${teamName(M.team)}</span>`, label = actionLabel(id);
+  const L = label + (/[!?.…]$/.test(label) ? '' : '.');
+
+  // Rola penalty: up to three throws of the Goalkeeper cube
+  if(M.penLeft>0){
+    if(a.k==='goal') M.penLeft = 0;
+    else {
+      M.penLeft--;
+      if(M.penLeft>0){ log(`${who}: penalty – ${label.split(' – ')[0].toLowerCase()}. ${M.penLeft} attempt${M.penLeft>1?'s':''} left.`, 'lost'); setResult(label, 'bad'); update(); return; }
+      log(`${who}: no goal from three penalty throws – play on from the third.`);
+    }
+  }
+
+  switch(a.k){
+    case 'move':
+      log(`${who}: ${L}`); setResult(label); go(a.to); break;
+    case 'again':
+      log(`${who}: dribbles – roll again.`); setResult('Dribble – roll again'); M.path.push(M.die); break;
+    case 'shoot':
+      log(`${who}: ${label}${a.t.endsWith('!') ? '' : ' – shot coming…'}`); setResult(label); go(G().shootDie); break;
+    case 'penalty':
+      log(`${who}: PENALTY! Three throws of the Goalkeeper cube.`); setResult('Penalty!'); M.penLeft = 3; go('black'); break;
+    case 'lost': case 'miss':
+      log(`${who}: ${L}`, 'lost'); setResult(label, 'bad'); changeOver(G().start); return;
+    case 'turnover': {
+      const to = a.to==='same' ? M.die : a.to==='prev' ? M.prev : a.to;
+      log(`${who}: ${L} <span class="who">${teamName(1-M.team)}</span> take over on the ${dieName(to)}.`, 'lost');
+      setResult(label.split(' – ')[0], 'bad'); changeOver(to); return;
+    }
+    case 'goal':
+      M.score[M.team]++;
+      log(`⚽ GOAL! ${who} score! ${M.score[0]}-${M.score[1]}`, 'goal'); setResult('GOAL!', 'goal');
+      if(!turnsMode() && M.score[M.team] >= settings.goals){ M.used[M.team]++; M.wait = true; update(); return setTimeout(finish, 900); }
+      changeOver(G().start, true); return;
+  }
+  update();
+}
+
+// Possession passes to the other side, who carry on from `nextDie`
+function changeOver(nextDie, afterGoal=false){
+  M.used[M.team]++; M.penLeft = 0; M.wait = true;
+  if(turnsMode() && M.used[0] >= M.n && M.used[1] >= M.n){ update(); return setTimeout(fullTime, settings.quick?500:1100); }
+  M.team = 1 - M.team; M.die = nextDie; M.prev = nextDie; M.path = [nextDie];
+  update();
+  setTimeout(()=>{
+    if(!M || M.phase!=='play') return;
+    M.wait = false; $('rollBtn').disabled = busy;
+    const t = turnsMode() ? ` – turn ${M.used[M.team]+1} of ${M.n}` : '';
+    logSep(`${afterGoal ? 'Kick off' : 'Possession'}: ${teamName(M.team)}${t}`);
+    paintDie(nextDie); update();
+  }, settings.quick?400:900);
+}
+
+function fullTime(){
+  M.wait = false; $('rollBtn').disabled = false;
+  logSep(`Full time: ${settings.teamA} ${M.score[0]} - ${M.score[1]} ${settings.teamB}`);
+  if(M.score[0]===M.score[1] && settings.pens){
+    M.phase = 'shootout'; M.team = M.penFirst;
+    logSep(`It's a draw – penalties! ${teamName(M.team)} go first`);
+    paintDie(G().shootDie); update(); setResult('Penalty shootout!');
+  } else finish();
+}
+
+function handlePen(id){
+  const a = act(id), scored = a.k==='goal';
+  const who = `<span class="who">${teamName(M.team)}</span>`;
+  M.pens[M.team].push(scored);
+  const n = M.pens[M.team].length, word = actionLabel(id).split(' – ')[0];
+  if(scored){ log(`Penalty ${n}: ${who} – scored!`, 'goal'); setResult('GOAL!', 'goal'); }
+  else { log(`Penalty ${n}: ${who} – ${word.toLowerCase()}!`, 'lost'); setResult(word, 'bad'); }
+  if(shootoutDecided()){ M.wait = true; update(); return setTimeout(finish, 700); }
+  const [a0,a1] = [M.pens[0].length, M.pens[1].length];
+  M.team = a0===a1 ? M.penFirst : (a0<a1 ? 0 : 1);
+  if(a0===a1 && a0===5) logSep('Sudden death!');
+  update();
+}
+function shootoutDecided(){
+  const [a,b] = M.pens, ga=a.filter(Boolean).length, gb=b.filter(Boolean).length;
+  if(a.length===b.length && a.length>=5) return ga!==gb;
+  if(a.length<=5 && b.length<=5) return ga + (5-a.length) < gb || gb + (5-b.length) < ga;
+  return false;
+}
+
+function finish(){
+  M.wait = false; M.phase = 'over'; update();
+  const [s0,s1] = M.score; let txt;
+  if(s0!==s1) txt = `${teamName(s0>s1?0:1)} win ${Math.max(s0,s1)}-${Math.min(s0,s1)}`;
+  else if(M.pens[0].length){
+    const p0 = M.pens[0].filter(Boolean).length, p1 = M.pens[1].filter(Boolean).length;
+    txt = `${teamName(p0>p1?0:1)} win ${Math.max(p0,p1)}-${Math.min(p0,p1)} on penalties`;
+  } else txt = `It's a draw, ${s0}-${s1}`;
+  logSep(txt);
+  $('finalText').textContent = txt;
+  $('rollBtn').classList.add('hidden'); $('finalBox').classList.remove('hidden');
+  $('prompt').innerHTML = '';
+}
+
+$('rematch').onclick = ()=> $('toToss').onclick();
+$('newMatch').onclick = ()=> show('setup');
+$('abandon').onclick = ()=>{ M = null; show('setup'); };
+
+document.addEventListener('keydown', e=>{
+  if(!$('match').classList.contains('hidden') && (e.code==='Space' || e.code==='Enter') && e.target.tagName!=='BUTTON'){
+    e.preventDefault(); $('rollBtn').click();
+  }
+});
+</script>
+</body>
+</html>
