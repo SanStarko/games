@@ -58,6 +58,7 @@ input,select{min-height:46px;padding:8px 12px;border:2px solid var(--claret);bor
       <label class="full">Leagues<select id="pworld"><option value="scot">Scottish leagues</option><option value="fake">Invented clubs</option></select></label>
       <label class="full" id="fanrow">Club you support<select id="pfan"></select></label>
       <button class="go" id="start">Start your trial</button>
+      <button type="button" class="quiet full" id="fs" hidden>Play full screen</button>
     </form>
   </div>
 </section>
@@ -762,13 +763,15 @@ function Bot(skill=.7){
 
 /* ============ DRAWING ============ */
 const cv=$('#pitch'),cx=cv.getContext('2d');
+let phone=false,MAG=1; // phones get their own zooming camera and bigger figures; everything else is untouched
 let bg=null,bgKey='',scale=12,dpr=1,cam={x:GX,y:16};
 const SKIN=['#f2c9a5','#e0ac7e','#b87a4b','#7d4b2a','#f6d5b8'],HAIR=['#2a1a12','#6b3f1d','#141014','#1a100b','#c9973f'];
 const WX=-22,WY=-32,WW=112,WH=92;
-function fit(){dpr=Math.min(2,devicePixelRatio||1);const w=innerWidth,h=innerHeight;cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);scale=Math.max(Math.min(w/60,h/43),9.4)*dpr}
+function fit(){dpr=Math.min(2,devicePixelRatio||1);const w=innerWidth,h=innerHeight;cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);scale=Math.max(Math.min(w/60,h/43),9.4)*dpr;
+  phone=matchMedia('(pointer:coarse)').matches&&Math.min(w,h)<600;MAG=phone?1.22:1;if(phone)scale=13*dpr}
 function makeBg(look){
-  const key=[scale,look.k1.c1,look.k2.c1,look.fill,look.tone,look.wx].join();if(key===bgKey)return;bgKey=key;
-  const s=Math.min(scale,20*dpr);bg=document.createElement('canvas');bg.width=WW*s;bg.height=WH*s;
+  const key=[phone?'p'+dpr:scale,look.k1.c1,look.k2.c1,look.fill,look.tone,look.wx].join();if(key===bgKey)return;bgKey=key;
+  const s=phone?13*dpr:Math.min(scale,20*dpr);bg=document.createElement('canvas');bg.width=WW*s;bg.height=WH*s;
   const c=bg.getContext('2d');c.scale(s,s);c.translate(-WX,-WY);
   const snow=look.wx==='snow',bog=look.wx==='bog';
   const [g1,g2,gr]=[['#3f9a45','#368c3d','#5a4a3a'],['#4c9a3f','#438d38','#6a5844'],['#e3ebef','#d6e1e7','#b9c3c9'],['#7f8a45','#76803f','#5d4a35'],['#35863f','#2d7a38','#4c4034']][snow?2:bog?3:look.wx==='rain'?4:look.tone];
@@ -802,7 +805,7 @@ function makeBg(look){
   c.fillStyle='#fff';c.beginPath();c.arc(GX,11,.2,0,7);c.fill();
 }
 function man(c,p,k,isYou,num){
-  c.save();c.translate(p.x,p.y);
+  c.save();c.translate(p.x,p.y);if(MAG!==1)c.scale(MAG,MAG);
   c.fillStyle='rgba(10,30,10,.32)';c.beginPath();c.ellipse(.35,.12,.85,.38,0,0,7);c.fill();
   const fl=p.lunge>0||p.down>0&&p.role!=='gk'||p.role==='gk'&&(p.dive&&(p.v>1.5||p.down>0));
   if(fl){const a=p.role==='gk'?(p.dive>0?1.35:-1.35):Math.atan2(p.fy,p.fx)+Math.PI/2;c.translate(0,-.35);c.rotate(p.role==='gk'?a:a+Math.PI)}
@@ -840,8 +843,35 @@ function goalFront(c,s){
   c.strokeStyle='rgba(20,40,20,.3)';c.lineWidth=.2;c.beginPath();c.moveTo(GX-GW,.05);c.lineTo(GX-GW+1.2,.5);c.moveTo(GX+GW,.05);c.lineTo(GX+GW+1.2,.5);c.stroke();
   c.strokeStyle='#fff';c.lineWidth=.24;c.lineJoin='round';c.beginPath();c.moveTo(GX-GW,0);c.lineTo(GX-GW,H);c.lineTo(GX+GW,H);c.lineTo(GX+GW,0);c.stroke();
 }
+/* Phone camera: zoom to hold you, the ball, the landing spot and (when it fits) the goal, in the part of the screen thumbs don't cover */
+function phoneCam(s,look){
+  const W=cv.width/dpr,H=cv.height/dpr,tall=H>W,b=s.ball,y=s.you,first=s.clock<.02,wait=s.next||s.plan||(b.to===y?b.tgt:null);
+  const T0=look.demo?8:tall?62:46,B0=look.demo?8:tall?150:14,L0=tall?8:look.demo?8:96,uw=W-2*L0,uh=H-T0-B0,lo=tall?10.5:10.1,hi=tall?19:17;
+  const me=[[y.x,y.y+1.2],[y.x,y.y-4]],bl=!s.over||s.over.type==='miss'?[[b.x,b.y-1-Math.min(b.z,3)]]:[],gl=[[GX-GW-.5,-3.2],[GX+GW+.5,-3.2]];
+  const land=wait&&!s.over&&!wait.hit?[[(wait.tx??wait.x)-1.2,(wait.ty??wait.y)+1],[(wait.tx??wait.x)+1.2,(wait.ty??wait.y)-2]]:[];
+  const box=P=>{const X=P.map(p=>p[0]),Y=P.map(p=>p[1]);return [Math.min(...X)-1.8,Math.max(...X)+1.8,Math.min(...Y)-.4,Math.max(...Y)+1.2]},fit=q=>Math.min(uw/(q[1]-q[0]),uh/(q[3]-q[2]));
+  /* most to least: drop the ball first, then the goal, never you or the landing spot */
+  const tries=[[...me,...land,...bl,...gl],[...me,...land,...gl],[...me,...land,...bl],[...me,...land],me].map(box);
+  let n=tries.findIndex(q=>fit(q)>=lo);if(n<0)n=4;let q=tries[n];const seen=n<2;
+  if(s.over&&s.over.type!=='miss')q=box([[GX-7,-3],[GX+7,8],[y.x,y.y]]);
+  const z=clamp(fit(q),lo,hi)*dpr;scale+=(z-scale)*(first?1:.045);
+  const w=cv.width/scale,h=cv.height/scale,u=dpr/scale;
+  /* centre the box in the clear area; if the goal didn't fit, lean towards it */
+  let cxm=(q[0]+q[1])/2,cym=(q[2]+q[3])/2;if(!seen&&!s.over){cym-=Math.max(0,uh*u-(q[3]-q[2]))/2*.85;const rx=Math.max(0,uw*u-(q[1]-q[0]))/2;cxm+=clamp((GX-cxm)*.6,-rx*.8,rx*.8)}
+  let tx=cxm,ty=cym+(B0-T0)/2*u;
+  const lim=(v,a,z)=>a>z?(a+z)/2:clamp(v,a,z);tx=lim(tx,-6+w/2,74-w/2);ty=lim(ty,-8.5-T0*u+h/2,56-h/2);
+  let mx=(tx-cam.x)*.085,my=(ty-cam.y)*.085;const sp=hyp(mx,my);if(sp>.42){mx*=.42/sp;my*=.42/sp}if(first){cam.x=tx;cam.y=ty}else{cam.x+=mx;cam.y+=my}
+}
+/* arrow at the screen edge for something out of view */
+function pointer(c,x,y,col,label){
+  const w=cv.width,h=cv.height,sx=(x-cam.x)*scale+w/2,sy=(y-cam.y)*scale+h/2,u=dpr,tall=h>w,x0=30*u,x1=w-30*u,y0=(tall?86:70)*u,y1=h-(tall?190:30)*u;
+  if(sx>8*u&&sx<w-8*u&&sy>(tall?62:46)*u&&sy<h-8*u)return;
+  const px=clamp(sx,x0,x1),py=clamp(sy,y0,y1),a=Math.atan2(sy-py,sx-px);
+  c.save();c.setTransform(1,0,0,1,px,py);c.rotate(a);c.fillStyle=col;c.strokeStyle='#2c0716';c.lineWidth=2.5*u;c.lineJoin='round';c.beginPath();c.moveTo(17*u,0);c.lineTo(-7*u,-12*u);c.lineTo(-7*u,12*u);c.closePath();c.stroke();c.fill();c.restore();
+  if(label){c.save();c.setTransform(1,0,0,1,px,py);c.font=`700 ${15*u}px Barlow,sans-serif`;c.textAlign='center';c.textBaseline='middle';c.lineWidth=4*u;c.strokeStyle='#2c0716';c.fillStyle='#fff';const lx=-Math.cos(a)*28*u,ly=-Math.sin(a)*24*u;c.strokeText(label,lx,ly);c.fillText(label,lx,ly);c.restore()}
+}
 function draw(s,look,T){
-  makeBg(look);
+  makeBg(look);if(phone)phoneCam(s,look);
   const b=s.ball,w=cv.width/scale,h=cv.height/scale,c=cx;
   let fx=(b.x+s.you.x)/2,fy=(b.y+s.you.y)/2;const nx=s.next,pt=nx||s.plan||b.tgt;if(pt){fx=(s.you.x*2+(pt.tx??pt.x))/3}
   const lim=(v,a,z)=>a>z?(a+z)/2:clamp(v,a,z),barM=62*dpr/scale;
@@ -849,7 +879,7 @@ function draw(s,look,T){
   /* keep the goal in shot whenever the player fits on screen with it */
   const top=-4.2-barM+h/2,low=Math.max(b.y,s.you.y)+3;fy=low<top+h/2?Math.min(fy-4.5,top):fy-4.5;
   fy=h>62?52-h/2:lim(fy,-9+h/2-barM,50-h/2);
-  const k=s.clock<.02?1:.07;cam.x+=(fx-cam.x)*k;cam.y+=(fy-cam.y)*k;
+  if(!phone){const k=s.clock<.02?1:.07;cam.x+=(fx-cam.x)*k;cam.y+=(fy-cam.y)*k}
   let sh=look.demo&&innerWidth>820?-Math.min(230*dpr/scale,14):0;if(s.shake>0)sh=Math.sin(s.shake*60)*s.shake*.35;
   c.setTransform(1,0,0,1,0,0);c.fillStyle='#4b4550';c.fillRect(0,0,cv.width,cv.height);
   c.setTransform(scale,0,0,scale,cv.width/2-(cam.x-sh)*scale,cv.height/2-cam.y*scale);
@@ -865,10 +895,10 @@ function draw(s,look,T){
     c.fillStyle=sn?'rgba(211,18,63,.2)':'rgba(255,214,46,.25)';c.beginPath();c.ellipse(x,y,1.3,.95,0,0,7);c.fill();
     c.strokeStyle=Y;c.lineWidth=.2;c.stroke();c.lineWidth=.13;const r=1.3+left*2.2;c.beginPath();c.ellipse(x,y,r,r*.73,0,0,7);c.stroke();
   }else if(s.loose!==0&&!b.own&&!b.shot&&!s.over&&!s.pen&&!b.tgt){c.strokeStyle=W1;c.lineWidth=.12;c.beginPath();c.ellipse(b.x,b.y,.9,.6,0,0,7);c.stroke()}
-  if(s.sel){c.strokeStyle=W1;c.lineWidth=.14;c.setLineDash([.4,.3]);c.beginPath();c.ellipse(s.sel.x,s.sel.y,1,.55,0,0,7);c.stroke();c.setLineDash([])}
-  const y=s.you;c.strokeStyle=Y;c.lineWidth=.2;c.beginPath();c.ellipse(y.x,y.y,.95,.52,0,0,7);c.stroke();
+  if(s.sel){c.strokeStyle=W1;c.lineWidth=.14;c.setLineDash([.4,.3]);c.beginPath();c.ellipse(s.sel.x,s.sel.y,MAG,.55*MAG,0,0,7);c.stroke();c.setLineDash([])}
+  const y=s.you;c.strokeStyle=Y;c.lineWidth=.2;c.beginPath();c.ellipse(y.x,y.y,.95*MAG,.52*MAG,0,0,7);c.stroke();
   /* everyone, back to front */
-  const br=.27,ball=()=>{c.fillStyle='rgba(10,30,10,.38)';c.beginPath();c.ellipse(b.x+b.z*.3+.08,b.y+b.z*.08,br*1.05,br*.6,0,0,7);c.fill();
+  const br=.27*(phone?1.35:1),ball=()=>{c.fillStyle='rgba(10,30,10,.38)';c.beginPath();c.ellipse(b.x+b.z*.3+.08,b.y+b.z*.08,br*1.05,br*.6,0,0,7);c.fill();
     const by=b.y-br*.7-b.z*.85,R=br*(1+b.z*.05);c.fillStyle=sn?'#ff7a1a':'#fff';c.beginPath();c.arc(b.x,by,R,0,7);c.fill();c.strokeStyle='#2c0716';c.lineWidth=.06;c.stroke();
     c.fillStyle='#2c0716';for(let i=0;i<3;i++){const a=b.spin*2.2+i*2.1;c.beginPath();c.arc(b.x+Math.cos(a)*R*.55,by+Math.sin(a)*R*.55,R*.24,0,7);c.fill()}};
   if(s.trail.length>2&&(b.shot||s.over)){c.lineCap='round';for(let i=1;i<s.trail.length;i++){const p=s.trail[i-1],n=s.trail[i];c.globalAlpha=i/s.trail.length*.55;c.strokeStyle=s.bent?Y:W1;c.lineWidth=.3*i/s.trail.length;c.beginPath();c.moveTo(p[0],p[1]-.2-p[2]*.85);c.lineTo(n[0],n[1]-.2-n[2]*.85);c.stroke()}c.globalAlpha=1}
@@ -878,7 +908,7 @@ function draw(s,look,T){
   for(const p of L){if(!done&&b.y<p.y&&b.z<2.2){ball();done=true}man(c,p,p.role==='gk'?look.gk:p.role==='def'?look.k2:look.k1,p===y,look.num)}
   if(!done)ball();
   /* you marker and aim */
-  if(!s.over){const by=y.y-3.25+Math.sin(T*6)*.12;c.fillStyle=Y;c.strokeStyle='#2c0716';c.lineWidth=.1;c.beginPath();c.moveTo(y.x-.5,by-.6);c.lineTo(y.x+.5,by-.6);c.lineTo(y.x,by);c.closePath();c.fill();c.stroke();
+  if(!s.over){const by=y.y-3.25*MAG+Math.sin(T*6)*.12;c.fillStyle=Y;c.strokeStyle='#2c0716';c.lineWidth=.1;c.beginPath();c.moveTo(y.x-.5,by-.6);c.lineTo(y.x+.5,by-.6);c.lineTo(y.x,by);c.closePath();c.fill();c.stroke();
     if((b.own===y||s.pen||s.charge>0)&&y.y<36){c.strokeStyle='#2c0716';c.lineWidth=.42;const a=s.aim;const X=()=>{c.beginPath();c.moveTo(a-.45,-1.45);c.lineTo(a+.45,-.65);c.moveTo(a+.45,-1.45);c.lineTo(a-.45,-.65);c.stroke()};X();c.strokeStyle=Y;c.lineWidth=.22;X()}}
   /* weather and floodlights, over everything */
   if(look.wx!=='dry'&&look.wx!=='bog'||look.night){c.setTransform(1,0,0,1,0,0);const w=cv.width,h=cv.height,u=dpr;
@@ -887,6 +917,12 @@ function draw(s,look,T){
     if(look.wx==='snow'){c.fillStyle='rgba(255,255,255,.95)';for(let i=0;i<80;i++){const y=(i*83*u+T*(70+i%5*22)*u)%h,x=(i*137*u+Math.sin(T+i)*22*u+w)%w;c.beginPath();c.arc(x,y,(1.3+i%3*.8)*u,0,7);c.fill()}}
     if(look.wx==='wind'){const d=Math.sign(look.wind);c.strokeStyle='rgba(255,255,255,.4)';c.lineWidth=1.6*u;for(let i=0;i<14;i++){let x=(i*211*u+T*(620+i%4*90)*u)%(w+200*u)-100*u;if(d<0)x=w-x;const y=(i*131*u)%h+Math.sin(T*2+i)*6*u;c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(x-d*40*u,y-7*u,x-d*90*u,y+3*u);c.stroke()}}
     c.setTransform(scale,0,0,scale,cv.width/2-(cam.x-sh)*scale,cv.height/2-cam.y*scale)}
+  if(phone&&!s.over&&!look.demo){
+    if(b.own!==y&&!s.pen)pointer(c,b.x,b.y,'#fff','Ball');
+    if(pt&&!pt.hit&&(nx||s.plan||b.to===y))pointer(c,pt.tx??pt.x,pt.ty??pt.y,Y);
+    if(b.own===y&&y.y<40)pointer(c,GX,-1,'#fff','Goal');
+    if(s.sel&&b.own===y)pointer(c,s.sel.x,s.sel.y-1,'#a9dbf0','Pass');
+  }
   if(s.conf)for(const q of s.conf){c.fillStyle=q.c;c.save();c.translate(q.x,q.y);c.rotate(q.r);c.fillRect(-.16,-.1,.32,.2*Math.abs(Math.sin(q.r*2))+.05);c.restore()}
 }
 
@@ -1294,10 +1330,13 @@ function titleButtons(){
 }
 function startLabel(){const b=$('#start'),w=$('#pworld').value;delete b.dataset.sure;b.className=conts.length?'quiet':'go';b.textContent=slots[w]?'Start again with a new trial':conts.length?'Start a new career':'Start your trial';$('#fanrow').hidden=w!=='scot'}
 $('#pworld').onchange=startLabel;
+const canFs=()=>phone&&document.fullscreenEnabled&&!!document.documentElement.requestFullscreen;
+$('#fs').onclick=()=>{const p=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen({navigationUI:'hide'});p?.catch?.(()=>{$('#fs').hidden=true})};
+document.addEventListener('fullscreenchange',()=>$('#fs').textContent=document.fullscreenElement?'Leave full screen':'Play full screen');
 function showTitle(){
   $('#app').hidden=true;$('#hud').hidden=true;$('#title').hidden=false;
   if(good(S)){$('#pname').value=S.name;$('#pnum').value=S.num;if(S.world==='scot')$('#pfan').value=S.fan??''}
-  titleButtons();useWorld($('#pworld').value);demo();
+  $('#fs').hidden=!canFs();titleButtons();useWorld($('#pworld').value);demo();
 }
 $('#newform').onsubmit=e=>{e.preventDefault();const b=$('#start'),w=$('#pworld').value;if(slots[w]&&!b.dataset.sure){b.dataset.sure=1;b.textContent=`This wipes ${slots[w].name}'s career. Press again to confirm`;setTimeout(()=>{if(b.dataset.sure&&!$('#title').hidden)startLabel()},4000);return}
   delete b.dataset.sure;audio();recentV=[];tdiv=null;const fan=$('#pfan').value;newWorld($('#pname').value.trim()||'Jamie Kerr',clamp(parseInt($('#pnum').value)||9,1,99),w,w==='scot'&&fan!==''?+fan:null);trial()};
