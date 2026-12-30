@@ -223,6 +223,8 @@ const TUNE={
   luck:.6,                 // scales cash windfalls from incidents
   trainCost:[1500,5000,15000,45000,120000],
   startCards:3, startCash:250,
+  drawPrice:.2,            // paying for an incident card, as a share of a Goal Card
+  drawCard:1.7,            // how much likelier a paid draw is to be one that hands you a Goal Card
   eventOdds:.42,           // chance of an incident after each week
   bend:12,                 // how hard aftertouch curls a shot
   scenarios:{cross:12,cutback:9,through:10,dribble:9,breakaway:6,edge:8,corner:7,penalty:4,
@@ -1370,8 +1372,15 @@ const EV=[
  ['Charity match','A legends side needs a ringer on Sunday. Good for the image, tough on the legs.',null,[['Play',()=>Math.random()<.7?['You score four and sign autographs for an hour.',{rep:1.4,c:1}]:['A 58-year-old centre-half goes straight through you.',{rep:.8,inj:1}]],['Rest up',()=>['Feet up, film on.',{}]]]],
  ['Extra shift','The fitness coach offers brutal extra sessions this week.',null,[['Do them',()=>Math.random()<.65?['You have never felt sharper.',{c:1}]:['Something twangs on the last sprint.',{inj:1}]],['No thanks',()=>['He looks disappointed.',{rep:-.2}]]]]
 ];
+/* paying to turn one over: a cheap gamble when a Goal Card is out of reach. One a week. */
+const drawPrice=()=>nice(cardPrice()*TUNE.drawPrice),drawn=()=>S.drew===S.season*100+S.week;
+function pickDraw(){
+  const seen=S.lastEv||[],o=EV.map((e,i)=>i).filter(i=>!seen.includes(i)&&!(EV[i][2]?.inj&&S.inj>0)&&!(EV[i][0]==='Dodgy dealer'&&S.cash<cardPrice()));
+  const w=o.map(i=>EV[i][2]?.c>0?TUNE.drawCard:1);let x=rnd(w.reduce((a,b)=>a+b,0));for(let k=0;k<o.length;k++)if((x-=w[k])<0)return o[k];return o[0]}
+function drawCard(){const p=drawPrice();if(drawn()||S.cash<p||S.q.length)return;S.cash-=p;S.drew=S.season*100+S.week;const i=pickDraw();S.lastEv=[i,...(S.lastEv||[])].slice(0,10);S.q.push({k:'event',i,paid:p});sfx('coin');render()}
+const drawBtn=()=>`<button ${drawn()||S.cash<drawPrice()?'disabled':''} ${act(drawCard)}>${drawn()?'Drawn this week':'Draw one for '+gbp(drawPrice())}</button>`;
 function applyFx(f){const out=[];if(!f)return out;
-  if(f.w||f.p){let n=nice((f.w>0?f.w*TUNE.luck:f.w||0)*S.wage+(f.p||0)*cardPrice());if(n<0)n=-Math.min(-n,Math.max(0,S.cash));S.cash+=n;if(n)out.push([n>0?1:0,(n>0?'+':'')+gbp(n)])}
+  if(f.w||f.p){let n=nice((f.w>0?f.w*TUNE.luck:f.w||0)*S.wage+(f.p||0)*cardPrice());if(n<0)n=-Math.min(-n,Math.max(0,S.cash));S.cash+=n;if(n)out.push([n>0?1:0,(n>0?'+':'')+gbp(n)]);else if((f.w||0)<0&&!f.c&&!f.rep)out.push([1,'Nothing left to take'])}
   if(f.c){const n=Math.max(-S.cards,f.c);S.cards+=n;out.push([f.c>0?1:0,n?(n>0?'+':'')+pl(n,'Goal Card').replace('-1 Goal Cards','-1 Goal Card'):'No cards to lose'])}
   if(f.inj){S.inj=Math.max(S.inj,f.inj);out.push([0,'Out for '+pl(f.inj,'week')])}
   if(f.rep){S.rep=clamp(S.rep+f.rep,1,99);out.push([f.rep>0?1:0,'Rating '+(f.rep>0?'up':'down')])}
@@ -1453,7 +1462,7 @@ function scrMatch(){
    ${inj?`<div class="chn"><b>Injured</b><span>You're out for ${pl(S.inj,'week')}.</span></div><div class="row"><button class="go" ${act(()=>playMatch(false))}>Watch from the stand</button><button ${S.cash<S.wage?'disabled':''} ${act(()=>{S.cash-=S.wage;S.inj--;render()})}>Private physio, one week sooner (${gbp(S.wage)})</button></div>`:
    `<div class="chn"><b>${pl(n,'chance')}</b><span class="dots">${[1,2,3,4].map(i=>`<i class="${i<=n?'on':''}"></i>`).join('')}</span><span>if you play a Goal Card this week</span></div>
    <div class="row"><button class="go" ${S.cards?'':'disabled'} ${act(()=>playMatch(true))}>Play a Goal Card</button><button class="quiet" ${act(()=>playMatch(false))}>Save it, play without</button></div>`}
-  </section><section class="panel"><h3>Your Goal Cards</h3>${cardHand(S.cards)}<p>One card covers every chance in a match. A goal pays you ${gbp(goalPay())}, an assist ${gbp(assistPay())}. Score a hat-trick and you get a free card.${S.cash<pr?` On wages alone, you can afford another in ${pl(Math.ceil((pr-S.cash)/S.wage),'week')}.`:''}</p><p style="margin:12px 0 0"><button ${S.cash<pr?'disabled':''} ${act(()=>{buy(1)})}>Buy one for ${gbp(pr)}</button></p>
+  </section><section class="panel"><h3>Your Goal Cards</h3>${cardHand(S.cards)}<p>One card covers every chance in a match. A goal pays you ${gbp(goalPay())}, an assist ${gbp(assistPay())}. Score a hat-trick and you get a free card.${S.cash<pr?` On wages alone, you can afford another in ${pl(Math.ceil((pr-S.cash)/S.wage),'week')}.`:''}</p><p style="margin:12px 0 0"><button ${S.cash<pr?'disabled':''} ${act(()=>{buy(1)})}>Buy one for ${gbp(pr)}</button></p><h3 style="margin-top:24px">Chance your luck</h3><p>${S.cash<pr&&!S.cards?'Can\'t stretch to a card? ':''}Pay for an incident card and see what turns up. It could be a Goal Card, cash, a fine or an injury.</p><p style="margin:12px 0 0">${drawBtn()}</p>
    ${(u=>u.length?`<h3 style="margin-top:24px">After this</h3><ul class="feed">${u.map(x=>`<li>${x.o==null?`${x.c}: ${x.t.toLowerCase()}`:`<b>${esc(clubName(x.o))}</b>, ${HA[x.h].toLowerCase()}. ${derbyOf(S.club,x.o)||(x.c===dn(divOf())?place(x.o)+', strength '+Math.round(S.clubs[x.o].str):x.c)}`}</li>`).join('')}</ul>`:'')(upcoming().slice(1,4))}
    <h3 style="margin-top:24px">Latest</h3><ul class="feed">${S.news.slice(0,4).map(x=>`<li>${esc(x[2])}</li>`).join('')||'<li>Nothing in the papers yet.</li>'}</ul></section></div>`);
 }
@@ -1461,6 +1470,7 @@ function buy(n){const p=nice(cardPrice()*n*(n>=3?.95:1));if(S.cash<p)return;S.ca
 function scrShop(){
   const T=[['pace','Pace','Quicker on and off the ball'],['shot','Finishing','Harder, more accurate shots'],['touch','Close control','Tougher to dispossess']],p=cardPrice();
   put(`<section class="panel"><h2>Goal Cards</h2><p class="muted">The bigger your club, the dearer the card. You have ${gbp(S.cash)} and earn ${gbp(S.wage)} a week.</p><div class="shop">${[1,2,3].map(n=>{const c=nice(p*n*(n>=3?.95:1));return `<div><h3>${pl(n,'card')}</h3><p>${gbp(c)}${n>2?`, saves ${gbp(p*n-c)}`:''}</p><button class="go" ${S.cash<c?'disabled':''} ${act(()=>buy(n))}>Buy</button></div>`}).join('')}</div></section>
+  <section class="panel" style="margin-top:20px"><h2>Chance your luck</h2><p class="muted">Pay for an incident card, once a week. About one in four hands you a Goal Card and one in five brings in cash, but one in five gets you injured.</p><p style="margin:14px 0 0">${drawBtn()}</p></section>
   <section class="panel" style="margin-top:20px"><h2>Personal training</h2><p class="muted">Permanent improvements to how you play in a chance.</p><div class="shop">${T.map(([k,n,t])=>{const l=S.sk[k],c=TUNE.trainCost[l];return `<div><h3>${n}</h3><p>${t}</p><div class="pips" aria-label="Level ${l} of 5">${[0,1,2,3,4].map(i=>`<i class="${i<l?'on':''}"></i>`).join('')}</div><button ${l>4||S.cash<c?'disabled':''} ${act(()=>{S.cash-=c;S.sk[k]++;sfx('coin');render()})}>${l>4?'Maxed out':'Train for '+gbp(c)}</button></div>`}).join('')}</div></section>`);
 }
 let tdiv=null;
@@ -1507,7 +1517,7 @@ function scrSettings(){
   <h3 style="margin:22px 0 8px">Career</h3><div class="row"><button class="quiet" ${act(()=>showTitle())}>Back to title screen</button></div></section>`);drawMugs()}
 function scrEvent(q){
   const e=EV[q.i];if(!q.res&&e[2]){q.res=['',applyFx(e[2])];if(q.res[1].length)news(e[0]+': '+q.res[1].map(r=>r[1]).join(', '));save();bar(false)}
-  put(`<div class="solo incident"><h2 style="color:#fff">Incident card</h2><div class="slip"><h2>${e[0]}</h2><p>${e[1]}</p>${q.res?`${q.res[0]?`<p><b>${q.res[0]}</b></p>`:''}<div class="row">${q.res[1].map(([g,t])=>`<b style="font:700 32px/1 var(--head)" class="${g?'good':'bad'}">${t}</b>`).join('')}</div>`:''}</div>
+  put(`<div class="solo incident"><h2 style="color:#fff">${q.paid?'You paid '+gbp(q.paid)+' for this':'Incident card'}</h2><div class="slip"><h2>${e[0]}</h2><p>${e[1]}</p>${q.res?`${q.res[0]?`<p><b>${q.res[0]}</b></p>`:''}<div class="row">${q.res[1].map(([g,t])=>`<b style="font:700 32px/1 var(--head)" class="${g?'good':'bad'}">${t}</b>`).join('')}</div>`:''}</div>
   <div class="row">${q.res?`<button class="go" ${act(next)}>Carry on</button>`:e[3].map(([n,f],i)=>`<button class="${i?'':'go'}" ${act(()=>{const [t,fx]=f();q.res=[t,applyFx(fx)];if(q.res[1].length)news(e[0]+': '+q.res[1].map(r=>r[1]).join(', '));render()})}>${n}</button>`).join('')}</div></div>`)}
 function offerRow(o,fn){const c=club(o.club);return `<div class="offer">${shirt(kitOf(c),S.num)}<div><h3>${esc(c.name)}</h3>${o.club===S.fan?'<p class="mine">Your club want you!</p>':''}${S.club>=0&&derbyOf(S.club,o.club)?`<p class="bad">Your rivals. The ${esc(me().name)} fans won\'t forgive you.</p>`:''}<p class="muted">${dn(c.div)}, strength ${Math.round(c.str)}</p><div class="terms"><span><b>${gbp(o.wage)}</b> a week</span><span><b>${gbp(o.fee)}</b> signing on</span><span><b>${gbp(goalPay(o.club))}</b> a goal</span><span><b>${gbp(assistPay(o.club))}</b> an assist</span>${o.cards?`<span><b>${pl(o.cards,'Goal Card')}</b></span>`:''}</div></div><button class="go" ${act(fn)}>Sign</button></div>`}
 function scrOffers(q){
@@ -1640,7 +1650,7 @@ $('#newform').onsubmit=e=>{e.preventDefault();const b=$('#start'),w=$('#pworld')
 addEventListener('resize',fit);fit();
 document.fonts?.ready.then(()=>bgKey='');
 showTitle();
-window.GoalCard={VAR,Sim,Bot,TUNE,get S(){return S},set S(v){S=v;useWorld(v.world)},render,live:()=>live,K};
+window.GoalCard={EV,pickDraw,applyFx,drawPrice,cardPrice,VAR,Sim,Bot,TUNE,get S(){return S},set S(v){S=v;useWorld(v.world)},render,live:()=>live,K};
 }
 </script>
 </body>
