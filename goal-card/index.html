@@ -125,6 +125,8 @@ ul.feed li:first-child{border:0}
 .hat{background:var(--sun);border-radius:10px;padding:12px 16px;margin-bottom:16px}.hat b{font:700 28px/1.1 var(--head);display:block}
 .cupbox+.cupbox{margin-top:30px}.res li.mine{background:var(--sun);padding-inline:10px;border-radius:6px}details{margin-top:12px}summary{font-weight:700;cursor:pointer;min-height:44px;padding:10px 0}
 .comp{color:#fff;text-align:center;font-weight:700;margin-bottom:10px}
+/* getting picked */
+.pickd{margin:16px 0 12px}.chn.bn{background:var(--sky);display:block}.chn.bn b,.chn.bn span{display:block}.boss{margin-top:20px;padding-top:16px;border-top:1px solid #cfe4ed}.boss .meter{position:relative;overflow:visible;margin:8px 0}.boss .meter i{border-radius:5px}.boss u{position:absolute;top:-5px;bottom:-5px;width:4px;background:var(--ink);border-radius:2px}
 /* look, fixtures, story */
 canvas.mug{display:block;width:100%;max-width:340px;border-radius:10px}
 .lookbox{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:20px;align-items:start}.lk{margin:0 0 5px}.sw{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
@@ -225,6 +227,7 @@ const TUNE={
   startCards:3, startCash:250,
   drawPrice:.2,            // paying for an incident card, as a share of a Goal Card
   drawCard:1.7,            // how much likelier a paid draw is to be one that hands you a Goal Card
+  subPay:1.5,              // goals and assists off the bench are worth more, since you get fewer chances
   eventOdds:.42,           // chance of an incident after each week
   bend:12,                 // how hard aftertouch curls a shot
   scenarios:{cross:12,cutback:9,through:10,dribble:9,breakaway:6,edge:8,corner:7,penalty:4,
@@ -1274,6 +1277,7 @@ function addLove(n,c=S.club){
 function setupStory(){
   if(S.club<0)return;
   S.face??=cfg.face||randomFace();S.dby??={};S.moves??=[];if(!S.res){S.res=[];if(S.week)S.resLate=1}
+  if(S.trust===undefined)S.trust=clubBar(S.club)+(S.season>1||S.st.g>=4?8:S.week?0:-9)-edge(S.club);
   if(!S.love){S.love={};for(const h of S.hist){for(const e of h.by?.length?h.by:[{c:h.club,g:h.g,a:h.a,app:h.app}])S.love[e.c]=(S.love[e.c]||0)+e.g+e.a*.6+e.app*.15;S.love[h.club]+=(h.pos===1?8:0)+(h.poty?5:0)+(h.cups||[]).length*10}
     for(const e of S.st.by||[])S.love[e.c]=(S.love[e.c]||0)+e.g+e.a*.6+e.app*.15}
 }
@@ -1291,6 +1295,7 @@ function labels(){
   add(S.age<=20&&S.rep>=60,'Wonderkid',`Only ${S.age}, and everyone wants to know who you are.`);
   add(cups>=4,'Serial winner',`${cups} trophies. The cabinet needs an extension.`);
   add(lv===4,`${nm} hero`,'A few more seasons like this and they\'ll name a stand after you.');
+  add((S.subg||0)>=5&&S.subg>g*.35,'Super sub',`${S.subg} goals off the bench. Defenders groan when your number goes up.`);
   add(S.nick,'Derby specialist',`They call you ${S.nick?.t}. Defenders dread seeing you on the team sheet.`);
   add(app>=40&&g/app>=.7,'Goal machine',`${g} goals in ${app} games. You don't need asking twice.`);
   add(a>g&&a>=15,'The provider',`${a} assists and ${g} goals. You'd rather make one than score one.`);
@@ -1303,6 +1308,38 @@ function labels(){
   if(!o.length)o.push(['Solid pro','Dependable, fit and in the team most weeks.']);return o;
 }
 function scrHonour(q){put(`<section class="panel solo" style="text-align:center"><canvas class="mug" width="520" height="300" style="width:260px;max-width:100%;margin:0 auto 14px"></canvas><h1>${esc(q.t)}</h1><p style="font-size:19px;margin:12px auto;max-width:34em">${esc(q.x)}</p><p style="margin:20px 0 0"><button class="go" ${act(next)}>Carry on</button></p></section>`);drawMugs()}
+/* ============ GETTING PICKED ============ */
+/* S.trust is what the manager thinks of you. Beat the bar and you start; fall well short and you're not even on the bench. */
+const PICK={bar:[56,50,44,38],bench:22,hard:[1.25,1.05,.9,.75],noise:3};
+const clubBar=c=>PICK.bar[Math.min(3,S.clubs[c].div)];
+const edge=c=>clamp((S.rep-S.clubs[c].str)*.35,-6,10);
+/* a team that's flying is harder to break into, and more so higher up */
+function teamAdj(){const d=divOf();if(!S.tab[S.club]||S.tab[S.club].p<5)return 0;const t=table(d);return (.5-t.indexOf(S.club)/(t.length-1))*[14,12,9,7][d]}
+/* games where managers rest people and look at the youngsters */
+function restAdj(){
+  if(!proper())return S.week<2?-8:0;
+  const f=myFx();if(!f)return 0;const o=S.clubs[f.a===S.club?f.b:f.a],weak=clamp((me().str-o.str-12)*.25,0,5);
+  return f.c==='N'?(f.r==='G'?-17:-8)-weak:f.c==='C'?-9-weak:f.c==='S'?-2-weak:f.c==='P'?2:-weak*.6}
+const newTrust=c=>clubBar(c)+(S.age<19?-12:S.age<21?-5:3)+(S.age<19?0:clamp((S.rep-S.clubs[c].str)*.3,-6,8));
+/* the same answer each time you look, so reloading doesn't change the team sheet */
+const luck=x=>{const v=Math.sin(x*12.9898)*43758.5453;return (v-Math.floor(v))*2-1};
+const role=()=>S.inj>0?'inj':pickMe().v;
+function pickMe(){
+  const k=S.season*1000+S.week+'/'+S.club;
+  if(S.sel?.k!==k){const bar=clubBar(S.club)+teamAdj(),rest=restAdj(),s=S.trust+edge(S.club)+luck(S.season*97+S.week*13+S.club+S.clubs[S.club].str)*PICK.noise;S.sel={k,v:s>=bar+rest?'start':s>=bar+rest-PICK.bench?'bench':'out',cup:s<bar&&s>=bar+rest?1:0}}
+  return S.sel}
+function moveTrust(n){if(n<0)n*=PICK.hard[Math.min(3,divOf())];const b=clubBar(S.club);S.trust=clamp(S.trust+n,b-34,b+26)}
+const gap=()=>S.trust+edge(S.club)-clubBar(S.club)-teamAdj();
+const VIEW=[[14,'First on the team sheet'],[5,'Regular starter'],[-3,'Pushing for a start'],[-14,'Squad player'],[-24,'On the fringes'],[-99,'Out of favour']];
+const view=()=>VIEW.find(v=>gap()>=v[0])[1];
+function whyPick(){
+  const r=role(),t=teamAdj(),g=gap();
+  if(r==='start')return S.sel.cup?(proper()&&myFx().c!=='L'?`The manager's resting a few for the ${compName(myFx())}. This is your chance to show him.`:'The manager wants a look at you. Take it.'):g>=14?'You\'re the first name he writes down.':g>=5?'The shirt\'s yours while you keep this up.':'You\'ve edged it this week. Give him a reason to pick you again.';
+  if(r==='bench')return t>3&&g<-3?'The team\'s winning without you, so you\'ll have to force your way in.':S.st.app<6&&S.age<19?'You\'re young and new. Make an impact when you get on and the starts will come.':g>=-3?'It was close this week. A goal off the bench would do it.':'He wants more from you before he starts you.';
+  return t>3?'The team\'s flying and you\'re not in his plans. Keep working and your chance will come.':'You haven\'t done enough to make the squad. Keep working and he\'ll look at you again.'}
+const viewHtml=()=>{const lo=-34,hi=26,p=clamp((gap()-lo)/(hi-lo)*100,3,100);return `<div class="boss"><p><b>The manager's view:</b> ${view().toLowerCase()}</p><div class="meter"><i style="width:${p.toFixed(0)}%"></i><u style="left:${((0-lo)/(hi-lo)*100).toFixed(0)}%"></u></div><p class="muted">Past the line, you start. ${scot?['Premiership managers don\'t wait long.','Standards are high at this level.','You\'ll get some patience at this level.','They\'re forgiving at this level.'][divOf()]:divOf()<2?'They expect a lot at this level.':'They\'re forgiving at this level.'}</p></div>`};
+const likely=c=>{const g=newTrust(c)+edge(c)-clubBar(c);return g>=3?'you should start':g>=-3?'fighting for a start':S.age<19?'on the bench to begin with':'mostly on the bench'};
+
 /* ============ YOUR LOOK ============ */
 const FACE={s:[['#f6d5b8','Pale'],['#f2c9a5','Fair'],['#e0ac7e','Tan'],['#b87a4b','Brown'],['#8a5a33','Dark brown'],['#5f3820','Deep brown']],h:[['#17120f','Black'],['#4a2c18','Dark brown'],['#7d4e28','Brown'],['#c9973f','Blond'],['#eedc9a','Bleached'],['#b5421f','Ginger'],['#9a9a9a','Grey'],['#2f6fd0','Blue']],t:[['','Short'],['','Curly'],['','Long'],['','Mohawk'],['','Shaved']],b:[['#17131a','Black'],['#ffffff','White'],['#e0263c','Red'],['#1f7ae0','Blue'],['#ffd62e','Yellow'],['#ff5fa8','Pink']]};
 const randomFace=()=>({s:ri(0,5),h:ri(0,3),t:ri(0,2),b:0});
@@ -1337,7 +1374,7 @@ const fxRow=u=>`<li class="${u.o!=null&&derbyOf(S.club,u.o)?'dby':''}"><span cla
 function scrFixtures(){
   const u=upcoming(),r=[...S.res].reverse(),W={1:'Won',0:'Drew','-1':'Lost'};
   put(`<section class="panel"><h2>Coming up</h2><p class="muted">Chances are only revealed on match day, so look for the games you'd most want a card for.</p><ul class="fx">${u.slice(0,10).map(fxRow).join('')||'<li class="none">No games left this season.</li>'}</ul>${u.length>10?`<details><summary>Rest of the season (${pl(u.length-10,'game')})</summary><ul class="fx">${u.slice(10).map(fxRow).join('')}</ul></details>`:''}</section>
-  <section class="panel" style="margin-top:20px"><h2>Results</h2>${S.resLate?'<p class="muted">Games from earlier this season weren\'t being kept yet.</p>':''}<ul class="fx">${r.map(q=>`<li class="${derbyOf(q.k,q.o)?'dby':''}"><span class="fc">${q.c}<small>${q.x}</small></span><span class="fo"><b>${esc(clubName(q.o))}</b>${derbyOf(q.k,q.o)?` <em>${derbyOf(q.k,q.o)}</em>`:''}<small>${HA[q.h]}${q.k!==S.club?', for '+esc(clubName(q.k)):''}${q.g||q.a?`. You: ${[q.g&&pl(q.g,'goal'),q.a&&pl(q.a,'assist')].filter(Boolean).join(', ')}`:q.u?'. Card used, no goals':''}</small></span><span class="fh ${q.w>0?'good':q.w<0?'bad':''}">${W[q.w]} ${q.s[0]}-${q.s[1]}${q.p?' (pens)':''}</span></li>`).join('')||'<li class="none">Nothing played yet.</li>'}</ul></section>`);
+  <section class="panel" style="margin-top:20px"><h2>Results</h2>${S.resLate?'<p class="muted">Games from earlier this season weren\'t being kept yet.</p>':''}<ul class="fx">${r.map(q=>`<li class="${derbyOf(q.k,q.o)?'dby':''}"><span class="fc">${q.c}<small>${q.x}</small></span><span class="fo"><b>${esc(clubName(q.o))}</b>${derbyOf(q.k,q.o)?` <em>${derbyOf(q.k,q.o)}</em>`:''}<small>${HA[q.h]}${q.k!==S.club?', for '+esc(clubName(q.k)):''}${q.g||q.a?`. You: ${[q.g&&pl(q.g,'goal'),q.a&&pl(q.a,'assist')].filter(Boolean).join(', ')}`:q.u?'. Card used, no goals':''}${{sub:'. Came on as a sub',bench:'. Unused sub',out:'. Not in the squad',inj:'. Injured'}[q.r]||''}</small></span><span class="fh ${q.w>0?'good':q.w<0?'bad':''}">${W[q.w]} ${q.s[0]}-${q.s[1]}${q.p?' (pens)':''}</span></li>`).join('')||'<li class="none">Nothing played yet.</li>'}</ul></section>`);
 }
 
 /* ---- incidents: cash is in weeks' wages, so it scales with your career ---- */
@@ -1383,11 +1420,11 @@ function applyFx(f){const out=[];if(!f)return out;
   if(f.w||f.p){let n=nice((f.w>0?f.w*TUNE.luck:f.w||0)*S.wage+(f.p||0)*cardPrice());if(n<0)n=-Math.min(-n,Math.max(0,S.cash));S.cash+=n;if(n)out.push([n>0?1:0,(n>0?'+':'')+gbp(n)]);else if((f.w||0)<0&&!f.c&&!f.rep)out.push([1,'Nothing left to take'])}
   if(f.c){const n=Math.max(-S.cards,f.c);S.cards+=n;out.push([f.c>0?1:0,n?(n>0?'+':'')+pl(n,'Goal Card').replace('-1 Goal Cards','-1 Goal Card'):'No cards to lose'])}
   if(f.inj){S.inj=Math.max(S.inj,f.inj);out.push([0,'Out for '+pl(f.inj,'week')])}
-  if(f.rep){S.rep=clamp(S.rep+f.rep,1,99);out.push([f.rep>0?1:0,'Rating '+(f.rep>0?'up':'down')])}
+  if(f.rep){moveTrust(f.rep*2.5);S.rep=clamp(S.rep+f.rep,1,99);out.push([f.rep>0?1:0,'Rating '+(f.rep>0?'up':'down')])}
   return out}
 function offerFrom(i){const c=S.clubs[i];return {club:i,wage:wageFor(c.str,S.rep),fee:nice(wageFor(c.str,S.rep)*rnd(.5,1.5)),bonus:nice(wageFor(c.str,S.rep)*.2),cards:ri(0,1)}}
 function findOffers(lo,hi,n){let l=S.clubs.map((c,i)=>i).filter(i=>i!==S.club&&S.clubs[i].div<4&&S.clubs[i].str>=lo&&S.clubs[i].str<=hi);l.sort((a,b)=>S.clubs[b].str-S.clubs[a].str+rnd(-9,9));const f=S.fan;l=l.slice(0,n);if(f!=null&&f!==S.club&&!l.includes(f)&&S.clubs[f].div<4&&S.clubs[f].str>=lo-10&&S.clubs[f].str<=hi+2&&Math.random()<.6)l=[f,...l].slice(0,Math.max(1,n));return l.map(offerFrom)}
-function sign(o){const old=S.club;S.love??={};S.moves??=[];if(old>=0&&old!==o.club){const rv=derbyOf(old,o.club);S.moves.push({s:S.season,f:old,to:o.club,r:rv?1:0});if(rv){S.love[old]=0;news(`${RAW[old].name} fans furious as ${S.name} joins their rivals`)}if(S.nick?.id===o.club){news(`${S.nick.t}? Not any more`);S.nick=null}}S.club=o.club;S.wage=o.wage;S.bonus=o.bonus;S.cash+=o.fee;S.cards+=o.cards;S.cool=4;if(o.club===S.fan)news('Boyhood dream! '+S.name+' joins '+RAW[o.club].name);news('Signed for '+RAW[o.club].name+' on '+gbp(o.wage)+' a week');sfx('coin')}
+function sign(o){const old=S.club;S.love??={};S.moves??=[];if(old>=0&&old!==o.club){const rv=derbyOf(old,o.club);S.moves.push({s:S.season,f:old,to:o.club,r:rv?1:0});if(rv){S.love[old]=0;news(`${RAW[old].name} fans furious as ${S.name} joins their rivals`)}if(S.nick?.id===o.club){news(`${S.nick.t}? Not any more`);S.nick=null}}S.club=o.club;if(old!==o.club)S.trust=newTrust(o.club);S.wage=o.wage;S.bonus=o.bonus;S.cash+=o.fee;S.cards+=o.cards;S.cool=4;if(o.club===S.fan)news('Boyhood dream! '+S.name+' joins '+RAW[o.club].name);news('Signed for '+RAW[o.club].name+' on '+gbp(o.wage)+' a week');sfx('coin')}
 
 /* the January window: mid-season, the only time clubs can come in for you before the summer */
 const winDates=()=>proper()?[CAL.indexOf('L22')+1,CAL.indexOf('L26')+1]:[9,12];
@@ -1421,7 +1458,7 @@ function closeSeason(){
   else{const all=[0,1,2,3].map(table);for(let i=0;i<3;i++){for(const c of all[i].slice(-2)){S.clubs[c].div=i+1;S.clubs[c].str-=4}for(const c of all[i+1].slice(0,2)){S.clubs[c].div=i;S.clubs[c].str+=6}}}
   const mid=[81,64,48,32,16];for(const c of S.clubs)if(c.div<5)c.str=clamp(c.str+(mid[c.div]-c.str)*.08+rnd(-3,3),c.div===4?8:18,95);
   addLove((r.champ?8:0)+(r.up&&!r.champ?6:0)+(poty?5:0)+(r.boot?3:0)-(r.down?4:0));
-  const hon=S.q.filter(q=>q.k==='honour');S.season++;S.age++;S.cards+=1;startSeason();
+  const hon=S.q.filter(q=>q.k==='honour');S.season++;S.age++;S.cards+=1;startSeason();S.trust=clamp(S.trust*.75+(clubBar(S.club)+2)*.25,0,99);
   const my=S.clubs[S.club].str,out=S.clubs[S.club].div>3,rel=out||S.rep<my-22;
   let o=rel?findOffers(18,Math.max(26,S.rep+4),3):findOffers(my+2,S.rep+8,3);if(out&&!o.length)o=[offerFrom(inDiv(3).sort((a,b)=>S.clubs[a].str-S.clubs[b].str)[0])];
   S.q=[r,...hon,{k:'offers',o,stay:!rel,rel,out,renew:rel?null:{wage:Math.max(S.wage,wageFor(my,S.rep)),bonus:Math.max(S.bonus,nice(wageFor(my,S.rep)*.2))}}];
@@ -1454,14 +1491,17 @@ const legNote=f=>{if(f.leg===2){const s=S.po[f.tie].s1,m=f.a===S.club?[s[1],s[0]
 const trophy=k=>`<svg viewBox="0 0 120 130" width="120" aria-hidden="true"><path d="M30 14H90V44Q90 80 60 84 30 80 30 44Z" fill="${k==='C'?'#d9e4ea':k==='N'?'#e9eef2':'#ffd62e'}" stroke="#2c0716" stroke-width="4"/><path d="M30 22H12Q10 52 34 58M90 22H108Q110 52 86 58" fill="none" stroke="#2c0716" stroke-width="6"/><path d="M52 84H68V102H52Z" fill="#fff" stroke="#2c0716" stroke-width="4"/><rect x="34" y="102" width="52" height="18" rx="3" fill="#6a1132" stroke="#2c0716" stroke-width="4"/><path d="M42 22V46Q42 62 50 70" stroke="#fff" stroke-width="6" fill="none" opacity=".8"/></svg>`;
 function scrCup(q){const [a,b,x,y,n,w]=q.r;put(`<section class="panel solo" style="text-align:center">${trophy(q.c)}<h1>${CUPS[q.c]} winners!</h1><p style="font-size:20px;margin:12px 0">${esc(clubName(a))} ${x}-${y} ${esc(clubName(b))}${n===1?`, ${esc(clubName(w))} win on penalties`:n===2?' after extra time':''}</p><p>Your winner's bonus is <b>${gbp(q.z)}</b>.</p><p style="margin:20px 0 0"><button class="go" ${act(next)}>Lift it</button></p></section>`)}
 function scrMatch(){
-  const [a,b]=myFix(),home=a===S.club,A=club(a),B=club(b),[ka,kb]=home?kits(A,B):kits(B,A).reverse(),d=divOf(),n=S.ch,pr=cardPrice(),inj=S.inj>0;
+  const [a,b]=myFix(),home=a===S.club,A=club(a),B=club(b),[ka,kb]=home?kits(A,B):kits(B,A).reverse(),d=divOf(),n=S.ch,pr=cardPrice(),inj=S.inj>0,ro=role();
   const side=(c,k,num)=>`<div>${shirt(k,num)}<b>${esc(c.name)}</b><span>${place(c.id)}, strength ${Math.round(c.str)}</span></div>`;
   put(`<div class="two"><section class="panel">${proper()?`<h2>${compName(myFx())}</h2><p class="muted">Season ${S.season}, ${roundName(myFx())}${legNote(myFx())}${winOpen()?'. <b>Transfer window open</b>':''}</p>`:`<p class="muted">Season ${S.season}, week ${S.week+1} of ${weeks()}. ${scot?LEAGUES[d]:dn(d)+', '+LEAGUES[d]}${winOpen()?'. <b>Transfer window open</b>':''}</p>`}
    ${derbyOf(a,b)?`<p class="derby"><b>${derbyOf(a,b)}</b> Goals and assists pay half as much again. Score in a win and it counts double for your rating.</p>`:''}<div class="fix">${side(A,ka,home?S.num:'')}<i>v</i>${side(B,kb,home?'':S.num)}</div>
    <div class="scout">${(()=>{const o=home?B:A,x=STYLES[styleOf(o.id)],k=KEEPERS[keeperOf(o.id)],w=WEATHER[S.wx||'dry'];return [x,k,[w[0]+(S.night?', floodlit':''),w[1]]].map(([a,b])=>`<div><b>${a}</b><span>${b||'Nothing to worry about.'}</span></div>`).join('')})()}</div>
    ${inj?`<div class="chn"><b>Injured</b><span>You're out for ${pl(S.inj,'week')}.</span></div><div class="row"><button class="go" ${act(()=>playMatch(false))}>Watch from the stand</button><button ${S.cash<S.wage?'disabled':''} ${act(()=>{S.cash-=S.wage;S.inj--;render()})}>Private physio, one week sooner (${gbp(S.wage)})</button></div>`:
-   `<div class="chn"><b>${pl(n,'chance')}</b><span class="dots">${[1,2,3,4].map(i=>`<i class="${i<=n?'on':''}"></i>`).join('')}</span><span>if you play a Goal Card this week</span></div>
-   <div class="row"><button class="go" ${S.cards?'':'disabled'} ${act(()=>playMatch(true))}>Play a Goal Card</button><button class="quiet" ${act(()=>playMatch(false))}>Save it, play without</button></div>`}
+   ro==='out'?`<div class="chn bn"><b>Not in the squad</b><span>${whyPick()}</span></div><div class="row"><button class="go" ${act(()=>playMatch(false))}>Watch from the stand</button></div>${viewHtml()}`:
+   ro==='bench'?`<div class="chn bn"><b>On the bench</b><span>${whyPick()}</span></div><p style="margin:0 0 16px">You might get on, you might not. If you have a Goal Card ready and come on, it's used and you'll get one or two chances. If you stay on the bench, you keep it. Goals and assists off the bench pay half as much again.</p>
+   <div class="row"><button class="go" ${S.cards?'':'disabled'} ${act(()=>playMatch(true))}>Have a Goal Card ready</button><button class="quiet" ${act(()=>playMatch(false))}>Save it, go without</button></div>${viewHtml()}`:
+   `<p class="pickd"><b>You're starting.</b> ${whyPick()}</p><div class="chn"><b>${pl(n,'chance')}</b><span class="dots">${[1,2,3,4].map(i=>`<i class="${i<=n?'on':''}"></i>`).join('')}</span><span>if you play a Goal Card this week</span></div>
+   <div class="row"><button class="go" ${S.cards?'':'disabled'} ${act(()=>playMatch(true))}>Play a Goal Card</button><button class="quiet" ${act(()=>playMatch(false))}>Save it, play without</button></div>${viewHtml()}`}
   </section><section class="panel"><h3>Your Goal Cards</h3>${cardHand(S.cards)}<p>One card covers every chance in a match. A goal pays you ${gbp(goalPay())}, an assist ${gbp(assistPay())}. Score a hat-trick and you get a free card.${S.cash<pr?` On wages alone, you can afford another in ${pl(Math.ceil((pr-S.cash)/S.wage),'week')}.`:''}</p><p style="margin:12px 0 0"><button ${S.cash<pr?'disabled':''} ${act(()=>{buy(1)})}>Buy one for ${gbp(pr)}</button></p><h3 style="margin-top:24px">Chance your luck</h3><p>${S.cash<pr&&!S.cards?'Can\'t stretch to a card? ':''}Pay for an incident card and see what turns up. It could be a Goal Card, cash, a fine or an injury.</p><p style="margin:12px 0 0">${drawBtn()}</p>
    ${(u=>u.length?`<h3 style="margin-top:24px">After this</h3><ul class="feed">${u.map(x=>`<li>${x.o==null?`${x.c}: ${x.t.toLowerCase()}`:`<b>${esc(clubName(x.o))}</b>, ${HA[x.h].toLowerCase()}. ${derbyOf(S.club,x.o)||(x.c===dn(divOf())?place(x.o)+', strength '+Math.round(S.clubs[x.o].str):x.c)}`}</li>`).join('')}</ul>`:'')(upcoming().slice(1,4))}
    <h3 style="margin-top:24px">Latest</h3><ul class="feed">${S.news.slice(0,4).map(x=>`<li>${esc(x[2])}</li>`).join('')||'<li>Nothing in the papers yet.</li>'}</ul></section></div>`);
@@ -1502,7 +1542,7 @@ function scrCareer(){
   <section class="panel" style="margin:20px 0"><h2>${STAND[lv][1]} at ${esc(RAW[S.club].name)}</h2><div class="meter"><i style="width:${nx?clamp((v-from)/(need-from)*100,3,100):100}%"></i></div><p class="muted">${nx?`Next: ${nx[1].toLowerCase()}${lv===4&&seasonsAt(S.club)<4?', which takes at least four seasons':''}. Goals, games, trophies and derby wins all count.`:'It doesn\'t get better than this.'}</p>
   ${old.length?`<p style="margin-top:12px">Still remembered at ${old.map(c=>`<b>${esc(RAW[c].name)}</b> (${STAND[standing(c)][1].toLowerCase()})`).join(', ')}.</p>`:''}
   ${rv.length?`<h3 style="margin:20px 0 4px">Derbies</h3><p>Rivals: ${rv.map(n=>{const i=RAW.findIndex(c=>c.name===n);return esc(n)+(i<0||S.clubs[i].div===divOf()?'':` (${S.clubs[i].div>3?'non-league':dn(S.clubs[i].div)})`)}).join(', ')}.</p>`:''}${dr.length?`<ul class="feed">${dr.map(([o,d])=>`<li><b>${esc(RAW[o].name)}</b>: ${d.w} won from ${d.p}, ${pl(d.g,'goal')}${d.wg&&d.wg<3?`. Scored in ${pl(d.wg,'win')}, ${3-d.wg} more for a nickname`:''}</li>`).join('')}</ul>`:''}</section>`;
-  put(`${story}<section class="panel"><h2>Season ${S.season} so far</h2><div class="bignum"><div><b>${st.app}</b>${st.app===1?'game':'games'}</div><div><b>${st.g}</b>${st.g===1?'goal':'goals'}</div><div><b>${st.a}</b>${st.a===1?'assist':'assists'}</div><div><b>${st.h||0}</b>${st.h===1?'hat-trick':'hat-tricks'}</div></div>
+  put(`${story}<section class="panel"><h2>Season ${S.season} so far</h2><div class="bignum"><div><b>${st.app}</b>${st.app===1?'game':'games'}</div>${st.sub?`<div><b>${st.sub}</b>off the bench</div>`:''}<div><b>${st.g}</b>${st.g===1?'goal':'goals'}</div><div><b>${st.a}</b>${st.a===1?'assist':'assists'}</div><div><b>${st.h||0}</b>${st.h===1?'hat-trick':'hat-tricks'}</div></div>
   ${tbl(cur.map(e=>row(e,e.c===S.club?', current club':'')).join('')+(cur.length>1?sum(st):''))}
   <p style="margin-top:14px">You earn ${gbp(S.wage)} a week, plus ${gbp(goalPay())} for each goal and ${gbp(assistPay())} for each assist. A hat-trick earns a free Goal Card.</p></section>
   <section class="panel" style="margin-top:20px"><h2>Past seasons</h2>${S.hist.map(h=>{const b=h.by&&h.by.length?h.by:null,aw=[h.poty&&'Player of the Year',h.boot&&'Division top scorer',h.pos===1&&'Champions',...(h.cups||[]).map(k=>CUPS[k]+' winner'),h.h&&hats(h.h)].filter(Boolean);
@@ -1519,7 +1559,7 @@ function scrEvent(q){
   const e=EV[q.i];if(!q.res&&e[2]){q.res=['',applyFx(e[2])];if(q.res[1].length)news(e[0]+': '+q.res[1].map(r=>r[1]).join(', '));save();bar(false)}
   put(`<div class="solo incident"><h2 style="color:#fff">${q.paid?'You paid '+gbp(q.paid)+' for this':'Incident card'}</h2><div class="slip"><h2>${e[0]}</h2><p>${e[1]}</p>${q.res?`${q.res[0]?`<p><b>${q.res[0]}</b></p>`:''}<div class="row">${q.res[1].map(([g,t])=>`<b style="font:700 32px/1 var(--head)" class="${g?'good':'bad'}">${t}</b>`).join('')}</div>`:''}</div>
   <div class="row">${q.res?`<button class="go" ${act(next)}>Carry on</button>`:e[3].map(([n,f],i)=>`<button class="${i?'':'go'}" ${act(()=>{const [t,fx]=f();q.res=[t,applyFx(fx)];if(q.res[1].length)news(e[0]+': '+q.res[1].map(r=>r[1]).join(', '));render()})}>${n}</button>`).join('')}</div></div>`)}
-function offerRow(o,fn){const c=club(o.club);return `<div class="offer">${shirt(kitOf(c),S.num)}<div><h3>${esc(c.name)}</h3>${o.club===S.fan?'<p class="mine">Your club want you!</p>':''}${S.club>=0&&derbyOf(S.club,o.club)?`<p class="bad">Your rivals. The ${esc(me().name)} fans won\'t forgive you.</p>`:''}<p class="muted">${dn(c.div)}, strength ${Math.round(c.str)}</p><div class="terms"><span><b>${gbp(o.wage)}</b> a week</span><span><b>${gbp(o.fee)}</b> signing on</span><span><b>${gbp(goalPay(o.club))}</b> a goal</span><span><b>${gbp(assistPay(o.club))}</b> an assist</span>${o.cards?`<span><b>${pl(o.cards,'Goal Card')}</b></span>`:''}</div></div><button class="go" ${act(fn)}>Sign</button></div>`}
+function offerRow(o,fn){const c=club(o.club);return `<div class="offer">${shirt(kitOf(c),S.num)}<div><h3>${esc(c.name)}</h3>${o.club===S.fan?'<p class="mine">Your club want you!</p>':''}${S.club>=0&&derbyOf(S.club,o.club)?`<p class="bad">Your rivals. The ${esc(me().name)} fans won\'t forgive you.</p>`:''}<p class="muted">${dn(c.div)}, strength ${Math.round(c.str)}, ${likely(o.club)}</p><div class="terms"><span><b>${gbp(o.wage)}</b> a week</span><span><b>${gbp(o.fee)}</b> signing on</span><span><b>${gbp(goalPay(o.club))}</b> a goal</span><span><b>${gbp(assistPay(o.club))}</b> an assist</span>${o.cards?`<span><b>${pl(o.cards,'Goal Card')}</b></span>`:''}</div></div><button class="go" ${act(fn)}>Sign</button></div>`}
 function scrOffers(q){
   const c=me();
   put(`<section class="panel solo"><h2>${q.rel?'Released':q.renew?(q.o.length?'Summer transfer window':'New season, same shirt'):'January transfer window'}</h2><p>${q.rel?`${esc(c.name)} ${q.out?'have dropped out of the SPFL, so your contract is up':'won\'t be renewing your deal'}. ${q.o.length?'These clubs will have you.':''}`:q.renew?`${esc(c.name)} want you for another year on ${gbp(q.renew.wage)} a week.`:`Your agent's on the phone. Your form has been noticed, and you're on ${gbp(S.wage)} a week at ${esc(c.name)}.`}</p>
@@ -1542,11 +1582,12 @@ async function playMatch(card){
   const fx=proper()?myFx():null,[a,b]=myFix(),home=a===S.club,A=club(a),B=club(b),opp=home?B:A,mine=me(),look=mkLook(mine,opp,fx?.neutral?.97:[.96,.85,.62,.38][Math.min(3,home?divOf():opp.div>4?3:opp.div)],S.num);
   const [ka,kb]=home?[look.k1,look.k2]:[look.k2,look.k1];
   const st=styleOf(opp.id),kp=keeperOf(opp.id),wx=S.wx||'dry',wind=S.wind||3;Object.assign(look,{wx,wind,night:!!S.night});
-  if(card)S.cards--;
-  let sc=[0,0],g=0,as=0,used=card?S.ch:0,log=[];
+  const ro=role();if(ro==='out'||ro==='inj')card=false;let on=ro==='start',subAt=ro==='bench'?ri(56,79):0;const had=card;
+  if(card&&on)S.cards--;
+  let sc=[0,0],g=0,as=0,used=card&&on?S.ch:0,log=[];
   const evs=[],mi=()=>ri(2,89);
   const lu=fx?lamN(fx,home):lam(S.club,opp.id,home),lt=fx?lamN(fx,!home):lam(opp.id,S.club,!home);
-  for(let i=poisson(lu*(card?.6:.88));i--;)evs.push([mi(),'us']);
+  for(let i=poisson(lu*(card?on?.6:.82:.88));i--;)evs.push([mi(),'us']);
   for(let i=poisson(lt);i--;)evs.push([mi(),'them']);
   for(let i=0;i<used;i++)evs.push([Math.round(8+(i+Math.random())*78/used),'ch']);
   evs.sort((x,y)=>x[0]-y[0]);
@@ -1560,6 +1601,11 @@ async function playMatch(card){
   const hw=()=>home?sc:[sc[1],sc[0]],xt={};let end=90;
   for(let m=1;m<=end;m++){
     $('#mn').textContent=m>90?`Extra time, ${m} min`:m+' min';$('.time i').style.width=m/end*100+'%';
+    if(subAt===m&&!on){ // does he turn to you?
+      const df=sc[0]-sc[1];if(Math.random()<clamp((df<0?.88:df===0?.72:df===1?.55:.66)+gap()*.006,.3,.95)){
+        on=true;sfx('whistle');add(m,card?`${S.name} comes on, Goal Card in hand`:`${S.name} comes on`,'good');
+        if(card){S.cards--;used=m>90?1:Math.random()<.55?1:2;const l=m>90?117:88;for(let i=0;i<used;i++)evs.push([Math.min(l,Math.round(m+2+(i+Math.random())*(l-m-2)/used)),'ch']);evs.push(...evs.splice(ei).sort((x,y)=>x[0]-y[0]))}
+        await wait(fast?200:1100)}}
     while(ei<evs.length&&evs[ei][0]<=m){const k=evs[ei++][1];
       if(k==='us'){sc[0]++;add(m,pname()+' scores for '+mine.name,'good')}
       else if(k==='them'){sc[1]++;add(m,pick(['Goal for ','Poor defending, and it\'s in for ','Scrambled home by ','A thumping header for '])+opp.name,'bad')}
@@ -1573,30 +1619,34 @@ async function playMatch(card){
     await wait(fast?6:card?42:20);
     if(m===90&&fx&&level(fx,...hw())){ // a winner is needed
       end=120;xt.et=1;add(90,'All square. Extra time');await wait(fast?200:900);
-      for(let i=poisson(lu*.3);i--;)evs.push([ri(92,119),'us']);for(let i=poisson(lt*.33);i--;)evs.push([ri(92,119),'them']);if(card&&S.inj<1){evs.push([ri(95,115),'ch']);used++}
+      for(let i=poisson(lu*.3);i--;)evs.push([ri(92,119),'us']);for(let i=poisson(lt*.33);i--;)evs.push([ri(92,119),'them']);if(card&&on){evs.push([ri(95,115),'ch']);used++}if(ro==='bench'&&!on)subAt=ri(92,104);
       const rest=evs.splice(ei).sort((x,y)=>x[0]-y[0]);evs.push(...rest)}
   }
   if(fx&&(level(fx,...hw())||fx.pens&&sc[0]===sc[1])){ // shoot-out: you take the third kick if you played a card
     $('#mn').textContent='Penalties';add(end,fx.pens?'Level, so it\'s penalties for the bonus point':'Still level. It\'s going to penalties');await wait(fast?250:1000);
     let u=0,th=0;const line=()=>$('#mn').textContent=`Penalties, ${home?u:th}-${home?th:u}`,over=(i,after)=>{if(i<5){const lu=5-i-1,lt=after?lu:lu+1;return u>th+lt||th>u+lu}return after&&u!==th};
     for(let i=0;;i++){
-      let ok;if(i===2&&card&&S.inj<1){const r=await runChance({scn:'penalty',so:1,note:'Shoot-out. One kick, no rebounds',wx,wind,st,kp,time:cfg.time,q:oppQ(opp.str),mq:.5,sk:S.sk},look,`Penalties: ${shortOf(mine)} ${u}-${th} ${shortOf(opp)}`);ok=r.type==='goal';add(end,ok?`${S.name} scores his penalty`:`${S.name} misses his penalty`,ok?'good':'bad')}else ok=Math.random()<.76;
+      let ok;if(i===2&&card&&on){const r=await runChance({scn:'penalty',so:1,note:'Shoot-out. One kick, no rebounds',wx,wind,st,kp,time:cfg.time,q:oppQ(opp.str),mq:.5,sk:S.sk},look,`Penalties: ${shortOf(mine)} ${u}-${th} ${shortOf(opp)}`);ok=r.type==='goal';add(end,ok?`${S.name} scores his penalty`:`${S.name} misses his penalty`,ok?'good':'bad')}else ok=Math.random()<.76;
       u+=ok;line();await wait(fast?60:380);if(over(i,false))break;th+=Math.random()<.76;line();await wait(fast?60:380);if(over(i,true))break}
     xt.pw=u>th?S.club:opp.id;add(end,`${u>th?mine.name:opp.name} win ${Math.max(u,th)}-${Math.min(u,th)} on penalties`,u>th?'good':'bad');
   }
   $('#mn').textContent='Full time';sfx('whistle');
-  const inj=S.inj>0,dx=dby?1.5:1,gp=nice(goalPay()*g*dx),ap=nice(assistPay()*as*dx),bon=gp+ap,won=xt.pw!=null?xt.pw===S.club:sc[0]>sc[1],lost=xt.pw!=null?!won:sc[0]<sc[1];
+  if(!on)card=false;const inj=!on,sub=on&&ro==='bench',dx=(dby?1.5:1)*(sub?TUNE.subPay:1),gp=nice(goalPay()*g*dx),ap=nice(assistPay()*as*dx),bon=gp+ap,won=xt.pw!=null?xt.pw===S.club:sc[0]>sc[1],lost=xt.pw!=null?!won:sc[0]<sc[1];
   if(!fx||fx.c==='L')S.st.l=(S.st.l||0)+g;
-  const sp=spell();if(!inj){S.st.app++;sp.app++}S.st.g+=g;S.st.a+=as;sp.g+=g;sp.a+=as;const hat=g>=3;if(hat){S.st.h=(S.st.h||0)+1;sp.h=(sp.h||0)+1;S.cards+=TUNE.hatCards;sfx('coin')}S.cash+=bon;
+  const sp=spell();if(!inj){S.st.app++;sp.app++;if(sub){S.st.sub=(S.st.sub||0)+1;S.subg=(S.subg||0)+g}}S.st.g+=g;S.st.a+=as;sp.g+=g;sp.a+=as;const hat=g>=3;if(hat){S.st.h=(S.st.h||0)+1;sp.h=(sp.h||0)+1;S.cards+=TUNE.hatCards;sfx('coin')}S.cash+=bon;
   const r0=S.rep;
   if(card){let d=(g+as*.65-.3*used)*2.6+(won?.25:0);if(d>0)d*=clamp((mine.str+26-S.rep)/18,.08,1.25);else d*=.8;if(fx)d*=.5;if(dby&&d>0)d*=won&&g?2:1.4;S.rep=clamp(S.rep+d,1,99)}else if(!inj)S.rep=Math.max(1,S.rep-(fx?.06:.15));
+  const v0=view(),g0=gap();
+  moveTrust(ro==='inj'?0:ro==='out'?2.4:!on?.8:card?g*(sub?8:6)+as*(sub?5.5:4)-used*1.5-g0*.045+(won?.6:0):sub?.5:-1.3-g0*.045+(won?.7:lost?-.4:0));
   const mark=clamp(6+g*1.3+as*.8+(won?.4:lost?-.4:0)-(card&&!g&&!as?.8:0),3,10).toFixed(1),dr=S.rep-r0;
   if(g>=3)news(`Hat-trick hero! ${S.name} hits ${g} against ${opp.name}`);else if(g||as)news(`${[g&&pl(g,'goal'),as&&pl(as,'assist')].filter(Boolean).join(' and ')} against ${opp.name}`);else news(`${mine.name} ${sc[0]}-${sc[1]} ${opp.name}`);
-  S.res.push({c:fx?compName(fx):dn(divOf()),x:fx?cap(roundName(fx)):'Week '+(S.week+1),o:opp.id,k:S.club,h:fx?.neutral?'N':home?'H':'A',s:[...sc],g,a:as,u:card?1:0,w:won?1:lost?-1:0,p:xt.pw!=null?1:0});
+  S.res.push({c:fx?compName(fx):dn(divOf()),x:fx?cap(roundName(fx)):'Week '+(S.week+1),o:opp.id,k:S.club,h:fx?.neutral?'N':home?'H':'A',s:[...sc],g,a:as,u:card?1:0,w:won?1:lost?-1:0,p:xt.pw!=null?1:0,r:sub?'sub':on?'':ro});
   let slain=null;if(dby){const D=S.dby[opp.id]??={p:0,w:0,g:0,wg:0};D.p++;D.g+=g;if(won)D.w++;if(won&&g){D.wg++;news(`${S.name} is the ${dby} hero`);if(D.wg===3)slain=S.nick={id:opp.id,t:slayer(opp.id)}}}
   addLove(g*(dby?won?3:2:1)+as*.6*(dby?2:1)+(inj?0:.15));if(slain)S.q.push({k:'honour',t:slain.t,x:`That makes three wins over ${opp.name} with you on the scoresheet. The papers have a new name for you, and it's going to stick.`});
+  const g1=gap(),boss=ro==='inj'?'':ro==='bench'&&!on?`You stayed on the bench${had?', so you keep your Goal Card':''}.`:ro==='out'?'You watched from the stand. The manager says to keep working.':g0<0&&g1>=0?'You\'ve played your way into the manager\'s first eleven.':g0>=0&&g1<0?'The manager\'s thinking about dropping you.':g1-g0>=5?'The manager loved that.':g1-g0>=1.5?'The manager liked what he saw.':g1-g0<=-3.5?'The manager wasn\'t impressed.':sub?'A decent run-out off the bench.':'';
+  if(g0<0&&g1>=0)news(`${S.name} pushing for a regular start`);
   const wage=S.wage;const agg=fx&&fx.leg===2?(()=>{const s=S.po[fx.tie].s1,h=hw();return home?[s[1]+h[0],s[0]+h[1]]:[s[0]+h[1],s[1]+h[0]]})():null;finishWeek([a,b,...hw(),xt]);save();bar(false);
-  $('#mact').innerHTML=`${hat?`<p class="hat"><b>${g===3?'Hat-trick!':g+' goals!'}</b> The match ball's yours, and so ${TUNE.hatCards===1?'is a free Goal Card':'are '+TUNE.hatCards+' free Goal Cards'}.</p>`:''}${dby&&won&&g?`<p class="hat"><b>Derby hero!</b> You scored and you won the ${dby}. That one counts double.</p>`:''}<h2>${xt.pw!=null?(won?'Win on penalties':'Lost on penalties'):sc[0]>sc[1]?'Win':sc[0]===sc[1]?'Draw':'Defeat'}</h2>${agg?`<p>${agg[0]}-${agg[1]} on aggregate</p>`:''}<div class="bignum">${inj?'':`<div><b>${mark}</b>match mark</div>`}${card?`<div><b>${g}</b>${g===1?'goal':'goals'}</div><div><b>${as}</b>${as===1?'assist':'assists'}</div>`:''}<div><b>${gbp(wage)}</b>wages</div>${bon?`<div><b class="good">+${gbp(bon)}</b>${gp&&ap?'goal and assist':gp?'goal':'assist'} bonus</div>`:''}${Math.abs(dr)>.3?`<div><b class="${dr>0?'good':'bad'}">${dr>0?'+':''}${dr.toFixed(1)}</b>rating</div>`:''}</div><button class="go" ${act(()=>{tab='match';render()})}>Continue</button>`;
+  $('#mact').innerHTML=`${hat?`<p class="hat"><b>${g===3?'Hat-trick!':g+' goals!'}</b> The match ball's yours, and so ${TUNE.hatCards===1?'is a free Goal Card':'are '+TUNE.hatCards+' free Goal Cards'}.</p>`:''}${dby&&won&&g?`<p class="hat"><b>Derby hero!</b> You scored and you won the ${dby}. That one counts double.</p>`:''}<h2>${xt.pw!=null?(won?'Win on penalties':'Lost on penalties'):sc[0]>sc[1]?'Win':sc[0]===sc[1]?'Draw':'Defeat'}</h2>${agg?`<p>${agg[0]}-${agg[1]} on aggregate</p>`:''}${boss?`<p>${boss}</p>`:''}<div class="bignum">${inj?'':`<div><b>${mark}</b>match mark</div>`}${card?`<div><b>${g}</b>${g===1?'goal':'goals'}</div><div><b>${as}</b>${as===1?'assist':'assists'}</div>`:''}<div><b>${gbp(wage)}</b>wages</div>${bon?`<div><b class="good">+${gbp(bon)}</b>${gp&&ap?'goal and assist':gp?'goal':'assist'} bonus</div>`:''}${Math.abs(dr)>.3?`<div><b class="${dr>0?'good':'bad'}">${dr>0?'+':''}${dr.toFixed(1)}</b>rating</div>`:''}</div><button class="go" ${act(()=>{tab='match';render()})}>Continue</button>`;
   /* season totals roll into the career line when the season closes */
   busy=false;
 }
@@ -1650,7 +1700,7 @@ $('#newform').onsubmit=e=>{e.preventDefault();const b=$('#start'),w=$('#pworld')
 addEventListener('resize',fit);fit();
 document.fonts?.ready.then(()=>bgKey='');
 showTitle();
-window.GoalCard={EV,pickDraw,applyFx,drawPrice,cardPrice,VAR,Sim,Bot,TUNE,get S(){return S},set S(v){S=v;useWorld(v.world)},render,live:()=>live,K};
+window.GoalCard={role,gap,view,pickMe,playMatch,EV,pickDraw,applyFx,drawPrice,cardPrice,VAR,Sim,Bot,TUNE,get S(){return S},set S(v){S=v;useWorld(v.world)},render,live:()=>live,K};
 }
 </script>
 </body>
