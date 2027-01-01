@@ -1357,7 +1357,7 @@ const likely=c=>{const g=newTrust(c)+edge(c)-clubBar(c);return g>=3?'you should 
 
 /* ============ CAREER REPORT ============ */
 /* a short plain-text record to paste to whoever is balancing the game. Nothing is sent anywhere by itself. */
-const BUILD='1 Jan 2027, v22';
+const BUILD='1 Jan 2027, v23';
 const RO={'':'S',sub:'B',bench:'U',out:'N',inj:'I'};
 /* one game: role, then chances:goals/assists if a card was used */
 const gameCode=q=>(RO[q.r||'']||'S')+(q.u?`${q.n??'?'}:${q.g}/${q.a}`:'')+(q.w>0?'w':q.w<0?'l':'d');
@@ -1773,6 +1773,15 @@ async function playMatch(card){
 
 /* ============ TRIAL ============ */
 const BIBS=[{id:0,name:'Trialists',c1:'#ffd62e',c2:'#2c0716',pat:'plain'},{id:1,name:'Reserves',c1:'#2b5fc2',c2:'#ffffff',pat:'plain'}];
+/* who rings after the trial: nearly always the bottom division. The next one up only if you were very good, and a struggling side above that once in a blue moon */
+function trialClubs(x){
+  const at=(d,lo,hi)=>inDiv(d).sort((a,b)=>S.clubs[a].str-S.clubs[b].str).slice(lo,hi),any=l=>l.sort(()=>Math.random()-.5);
+  const up2=x>=.97?.25:x>=.85?.07:0,up1=x>=.97?1:x>=.85?.75:x>=.72?.35:x>=.62?.18:x>=.5?.08:0,o=[],want=x>.55?3:x>.2?2:1;
+  const add=l=>{const c=(l.includes(S.fan)?[S.fan]:any(l)).find(i=>!o.includes(i));if(c!=null)o.push(c)};
+  if(Math.random()<up2)add(at(1,0,4));
+  if(Math.random()<up1)add(at(2,0,x>=.85?7:4));
+  const top=Math.round(3+x*9);while(o.length<want)add(at(3,x>.6?3:0,Math.min(10,top)).filter(i=>!o.includes(i)));
+  return o}
 async function trial(){
   const touchy=matchMedia('(pointer:coarse)').matches;
   acts={};const n=ri(2,5),look=mkLook(BIBS[0],BIBS[1],.04,S.num),res=[];look.tone=1;look.wx='rain';
@@ -1785,11 +1794,10 @@ async function trial(){
     res.push(await runChance({scn,wx:'rain',time:cfg.time,q:.12+Math.max(-.12,cfg.diff),mq:.35,sk:S.sk},look,`Trial, chance ${i+1} of ${n}`));
     if(i<n-1)await new Promise(go=>{acts={};put(`<section class="panel solo"><h2>${{goal:'The scouts are scribbling',assist:'Nice ball. They noticed',team:'A goal, but not yours',miss:'Shake it off'}[res[i].type]}</h2><ul class="feed">${list()}</ul><p style="margin:20px 0 0"><button class="go" ${act(go)}>Next chance</button></p></section>`)})}
   const q=res.reduce((t,r)=>t+({goal:3,assist:2.2,team:.6}[r.type]||0),0)/(3*n);
-  S.rep=14+q*44;const tgt=24+q*44+(q>.95&&n>3?7:0);
-  const pool=S.clubs.map((c,i)=>i).filter(i=>S.clubs[i].div<4&&S.clubs[i].str<=tgt+2).sort((x,y)=>S.clubs[y].str-S.clubs[x].str).slice(0,4).sort(()=>Math.random()-.5).slice(0,q>.6?3:q>.2?2:1);
-  if(S.fan!=null&&!pool.includes(S.fan)&&S.clubs[S.fan].str<=tgt+2&&S.clubs[S.fan].str>=tgt-16)pool[pool.length>2?2:pool.length]=S.fan;
+  /* x: how good the trial was. The same hit rate over five chances says more than over two */
+  const x=q*Math.min(1,(n+3)/8);S.rep=13+x*31;const pool=trialClubs(x);
   const os=(pool.length?pool:[scot?41:39]).sort((x,y)=>S.clubs[y].str-S.clubs[x].str).map(offerFrom).map(o=>({...o,cards:0,fee:nice(o.fee/2),con:S.season}));
-  acts={};put(`<section class="panel solo"><h1>${q>.75?'They\'re queueing up':q>.4?'You\'ve got offers':q>.1?'Somebody rang':'One club took pity'}</h1><ul class="feed">${list()}</ul><div class="offers">${os.map(o=>offerRow(o,()=>{sign(o);S.cool=0;tab='match';render()})).join('')}</div><p class="muted" style="margin-top:14px">You start with ${TUNE.startCards} Goal Cards and ${gbp(TUNE.startCash)}.</p></section>`);
+  acts={};put(`<section class="panel solo"><h1>${x>.6?'They\'re queueing up':x>.25?'You\'ve got offers':x>.05?'Somebody rang':'One club took pity'}</h1><ul class="feed">${list()}</ul><div class="offers">${os.map(o=>offerRow(o,()=>{sign(o);S.cool=0;tab='match';render()})).join('')}</div><p class="muted" style="margin-top:14px">You start with ${TUNE.startCards} Goal Cards and ${gbp(TUNE.startCash)}.</p></section>`);
 }
 
 /* ============ TITLE ============ */
@@ -1820,7 +1828,7 @@ $('#newform').onsubmit=e=>{e.preventDefault();const b=$('#start'),w=$('#pworld')
 addEventListener('resize',fit);fit();
 document.fonts?.ready.then(()=>bgKey='');
 showTitle();
-window.GoalCard={valueNow,budget,canAfford,winNow,WINS,gamesTo,market,summer,bids,report,marked,role,gap,view,pickMe,playMatch,EV,pickDraw,applyFx,drawPrice,cardPrice,VAR,Sim,Bot,TUNE,get S(){return S},set S(v){S=v;useWorld(v.world)},render,live:()=>live,K};
+window.GoalCard={trialClubs,valueNow,budget,canAfford,winNow,WINS,gamesTo,market,summer,bids,report,marked,role,gap,view,pickMe,playMatch,EV,pickDraw,applyFx,drawPrice,cardPrice,VAR,Sim,Bot,TUNE,get S(){return S},set S(v){S=v;useWorld(v.world)},render,live:()=>live,K};
 }
 </script>
 </body>
