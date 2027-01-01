@@ -126,6 +126,10 @@ ul.feed li:first-child{border:0}
 .cupbox+.cupbox{margin-top:30px}.res li.mine{background:var(--sun);padding-inline:10px;border-radius:6px}details{margin-top:12px}summary{font-weight:700;cursor:pointer;min-height:44px;padding:10px 0}
 .comp{color:#fff;text-align:center;font-weight:700;margin-bottom:10px}
 #rep{width:100%;margin-top:10px;font:15px/1.4 ui-monospace,Menlo,monospace;padding:10px;border:2px solid #b9d6e2;border-radius:8px;background:#fff;color:var(--ink);resize:vertical;user-select:text;-webkit-user-select:text}
+/* transfers and contracts */
+.win{margin:10px 0 0;padding:8px 12px;border-radius:8px;background:#dcecf3;font-size:16px}.win.open{background:var(--sun)}
+.val{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:center;margin:12px 0}.val .big{font:700 48px/1 var(--head)}.val svg{width:300px;max-width:100%}
+.terms.deal{display:flex;flex-wrap:wrap;gap:6px 20px;margin-top:14px;padding:12px 14px;background:#fff;border-radius:8px}
 /* getting picked */
 .mk{margin:14px 0}
 .pickd{margin:16px 0 12px}.chn.bn{background:var(--sky);display:block}.chn.bn b,.chn.bn span{display:block}.boss{margin-top:20px;padding-top:16px;border-top:1px solid #cfe4ed}.boss .meter{position:relative;overflow:visible;margin:8px 0}.boss .meter i{border-radius:5px}.boss u{position:absolute;top:-5px;bottom:-5px;width:4px;background:var(--ink);border-radius:2px}
@@ -1284,6 +1288,7 @@ function addLove(n,c=S.club){
 function setupStory(){
   if(S.club<0)return;
   S.face??=cfg.face||randomFace();S.dby??={};S.moves??=[];if(!S.res){S.res=[];if(S.week)S.resLate=1}
+  S.con??=S.season;S.talk??=4;
   if(!S.sized){S.sized=1;if(S.season>1)S.clubs.forEach((c,i)=>{if(i!==S.club&&c.div<5)c.str+=(settle(i)-c.str)*.6})}
   if(S.hot===undefined){const h=S.hist[0],p=S.st.app>4||!h?S.st:h;S.hot=p.app?(p.g+p.a)/p.app:0}
   if(S.trust===undefined)S.trust=clubBar(S.club)+(S.season>1||S.st.g>=4?8:S.week?0:-9)-edge(S.club);
@@ -1352,7 +1357,7 @@ const likely=c=>{const g=newTrust(c)+edge(c)-clubBar(c);return g>=3?'you should 
 
 /* ============ CAREER REPORT ============ */
 /* a short plain-text record to paste to whoever is balancing the game. Nothing is sent anywhere by itself. */
-const BUILD='1 Jan 2027, v21';
+const BUILD='1 Jan 2027, v22';
 const RO={'':'S',sub:'B',bench:'U',out:'N',inj:'I'};
 /* one game: role, then chances:goals/assists if a card was used */
 const gameCode=q=>(RO[q.r||'']||'S')+(q.u?`${q.n??'?'}:${q.g}/${q.a}`:'')+(q.w>0?'w':q.w<0?'l':'d');
@@ -1361,6 +1366,7 @@ function report(){
   const o=[],st=S.st,t=S.tot,r=(g,a,n)=>`${g} goals, ${a} assists in ${n} games`,cn=c=>RAW[c].name;
   o.push('GOAL CARD REPORT ('+BUILD+')',`${S.name}, ${S.age}, ${cn(S.club)} (${dn(divOf())}), season ${S.season}, week ${S.week+1}`);
   o.push(`Rating ${S.rep.toFixed(1)}, club strength ${me().str.toFixed(0)}, cash ${gbp(S.cash)}, wage ${gbp(S.wage)}, cards ${S.cards}, card price ${gbp(cardPrice())}`);
+  o.push(`Value ${money(valueNow())}, contract to end of season ${S.con}${S.pre?', pre-contract with '+cn(S.pre.club):''}, window ${winNow()?'open':'closed'}`);
   o.push(`Manager's view ${gap().toFixed(1)} (${view()}), marking ${marked().toFixed(2)}, training ${S.sk.pace}/${S.sk.shot}/${S.sk.touch}`);
   o.push(`Settings: ${cfg.time}s, defenders ${cfg.diff<0?'gentler':cfg.diff>0?'tougher':'normal'}, card prices ${cfg.price<1?'cheaper':cfg.price>1?'dearer':'normal'}, ${matchMedia('(pointer:coarse)').matches?'touch':pad.id?'controller':'keyboard'}`);
   o.push('','THIS SEASON: '+r(st.g,st.a,st.app)+`, ${st.sub||0} as sub, ${st.h||0} hat-tricks`);
@@ -1393,9 +1399,9 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-face]');if
 /* ============ FIXTURE LIST ============ */
 function upcoming(){ // {o:opponent or null, h:'H'|'A'|'N', c:competition, x:detail}
   const me=S.club,d=divOf(),out=[],side=(a,b,m)=>({o:a===me?b:a,h:m||(a===me?'H':'A')}),pick1=l=>l.find(f=>f.includes(me));
-  if(!proper()){for(let w=S.week;w<weeks();w++){const f=pick1(round(d,w));if(f)out.push({...side(...f),c:dn(d),x:`Week ${w+1}`})}return out}
-  const ko=new Set();
-  for(let i=S.week;i<CAL.length;i++){
+  if(!proper()){for(let w=S.week;w<weeks();w++){const f=pick1(round(d,w));if(f)out.push({...side(...f),c:dn(d),x:`Week ${w+1}`,i:w})}return out}
+  const ko=new Set();let at=0;out.push=x=>{x.i=at;return Array.prototype.push.call(out,x)};
+  for(let i=S.week;i<CAL.length;i++){at=i;
     const sl=CAL[i],k=sl[0],n=+sl.slice(1);
     if(S.now&&S.now.i===i){const f=myFx();if(f){out.push({...side(f.a,f.b,f.neutral?'N':0),c:compName(f),x:cap(roundName(f))});if(f.ko)ko.add(k)}continue}
     if(k==='L'){if(d===0&&n>33&&!S.split){out.push({o:null,c:LEAGUES[0],x:`Game ${n}`,t:'After the split'});continue}const f=pick1(leagueRound(d,n-1));if(f)out.push({...side(...f),c:LEAGUES[d],x:`Game ${n}`})}
@@ -1464,11 +1470,74 @@ function applyFx(f){const out=[];if(!f)return out;
   return out}
 function offerFrom(i){const c=S.clubs[i];return {club:i,wage:wageFor(c.str,S.rep),fee:nice(wageFor(c.str,S.rep)*rnd(.5,1.5)),bonus:nice(wageFor(c.str,S.rep)*.2),cards:ri(0,1)}}
 function findOffers(lo,hi,n){let l=S.clubs.map((c,i)=>i).filter(i=>i!==S.club&&S.clubs[i].div<4&&S.clubs[i].str>=lo&&S.clubs[i].str<=hi);l.sort((a,b)=>S.clubs[b].str-S.clubs[a].str+rnd(-9,9));const f=S.fan;l=l.slice(0,n);if(f!=null&&f!==S.club&&!l.includes(f)&&S.clubs[f].div<4&&S.clubs[f].str>=lo-10&&S.clubs[f].str<=hi+2&&Math.random()<.6)l=[f,...l].slice(0,Math.max(1,n));return l.map(offerFrom)}
-function sign(o){const old=S.club;S.love??={};S.moves??=[];if(old>=0&&old!==o.club){const rv=derbyOf(old,o.club);S.moves.push({s:S.season,f:old,to:o.club,r:rv?1:0});if(rv){S.love[old]=0;news(`${RAW[old].name} fans furious as ${S.name} joins their rivals`)}if(S.nick?.id===o.club){news(`${S.nick.t}? Not any more`);S.nick=null}}S.club=o.club;if(old!==o.club)S.trust=newTrust(o.club);S.wage=o.wage;S.bonus=o.bonus;S.cash+=o.fee;S.cards+=o.cards;S.cool=4;if(o.club===S.fan)news('Boyhood dream! '+S.name+' joins '+RAW[o.club].name);news('Signed for '+RAW[o.club].name+' on '+gbp(o.wage)+' a week');sfx('coin')}
+function sign(o){const old=S.club;S.love??={};S.moves??=[];if(old>=0&&old!==o.club){const rv=derbyOf(old,o.club);S.moves.push({s:S.season,f:old,to:o.club,r:rv?1:0});if(rv){S.love[old]=0;news(`${RAW[old].name} fans furious as ${S.name} joins their rivals`)}if(S.nick?.id===o.club){news(`${S.nick.t}? Not any more`);S.nick=null}}S.club=o.club;if(old!==o.club){S.trust=newTrust(o.club);S.st.signed=1;if(o.bid)news(`${RAW[old].name} sell ${S.name} to ${RAW[o.club].name} for ${money(o.bid)}`)}S.con=o.con??S.season;S.pre=null;S.talk=8;S.st.ref=0;S.wage=o.wage;S.bonus=o.bonus;S.cash+=o.fee;S.cards+=o.cards;S.cool=4;if(o.club===S.fan)news('Boyhood dream! '+S.name+' joins '+RAW[o.club].name);news('Signed for '+RAW[o.club].name+' on '+gbp(o.wage)+' a week');sfx('coin')}
 
-/* the January window: mid-season, the only time clubs can come in for you before the summer */
-const winDates=()=>proper()?[CAL.indexOf('L22')+1,CAL.indexOf('L26')+1]:[9,12];
-const winOpen=()=>{const [a,b]=winDates();return S.week>=a&&S.week<=b};
+/* ============ TRANSFER WINDOWS, YOUR VALUE AND CONTRACTS ============ */
+/* Two windows a season: summer runs into the first few league games, then January. [first week, last week] offers can arrive. */
+const WINS=()=>proper()?[[0,CAL.indexOf('L3'),'summer'],[CAL.indexOf('L22')+1,CAL.indexOf('L26')+1,'January']]:[[0,2,'summer'],[9,12,'January']];
+const winNow=()=>WINS().find(([a,b])=>S.week>=a&&S.week<=b),winOpen=()=>!!winNow();
+const preTime=()=>S.week>=WINS()[1][0]; // from January you can talk to other clubs if your deal's ending
+const gamesTo=w=>upcoming().filter(u=>u.o!=null&&u.i<w).length;
+const lastYear=()=>S.con<=S.season;
+/* what you're worth: rating first, then form, age and how long your club have you tied down for */
+function valueNow(){
+  const age=S.age<21?1.25:S.age<25?1.12:S.age<28?1:Math.pow(.87,S.age-27),left=S.con-S.season;
+  return 3000*Math.exp(S.rep*.085)*(.7+.6*Math.min(1.3,S.hot||0))*age*(left<=0?(preTime()?.5:.78):left===1?.92:1.05)}
+const roundV=n=>{const m=Math.pow(10,Math.max(2,Math.floor(Math.log10(Math.max(1,n)))-1));return Math.round(n/m)*m};
+const money=n=>{n=roundV(n);return n>=1e6?'£'+(n/1e6).toFixed(n>=1e7?0:1).replace('.0','')+'m':gbp(n)};
+/* the most a club could pay for one player this season */
+const budget=i=>3000*Math.exp(S.clubs[i].str*.088)*1.15*(1+luck(S.season*41+i*7.3)*.45);
+const canAfford=i=>budget(i)>=valueNow()*.9;
+const dealYears=()=>S.age<19?ri(1,3):S.age<30?ri(2,4):S.age<33?ri(1,2):1;
+const until=c=>c===S.season?'to the end of this season':c===S.season+1?'to the end of next season':'to the end of season '+c;
+/* other clubs, with a contract attached. free: no fee to your club, so there's more in it for you */
+function withTerms(o,from,free){const c={...o,con:from+Math.max(free||S.week>WINS()[0][1]?1:2,dealYears())-1};if(free){c.wage=nice(o.wage*1.1);c.bonus=nice(o.bonus*1.1);c.fee=nice(o.fee*2.2)}return c}
+function bids(hi,n){ // clubs who can pay for you; your club can say no
+  const v=valueNow(),out=[],jan=S.week>WINS()[0][1];
+  for(const o of findOffers(me().str+2,S.rep+hi,6).filter(o=>canAfford(o.club)).slice(0,n)){
+    const bid=roundV(Math.min(budget(o.club),v*rnd(.88,1.3)));
+    if(bid<v*(lastYear()?.85:.97)){if(!S.st.no)news(`${me().name} turn down ${money(bid)} from ${RAW[o.club].name} for ${S.name}`);S.st.no=1;continue}
+    out.push({...withTerms(o,S.season+(jan?1:0)),bid})}
+  return out}
+function newDeal(){const w=wageFor(me().str,S.rep)*(1+.07*(S.st.ref||0)),wage=nice(Math.max(S.wage*1.05,w*rnd(.97,1.1)));return {wage,bonus:Math.max(S.bonus,nice(wage*.2)),fee:nice(wage*rnd(1,2)),con:Math.max(S.con+1,S.season+Math.max(1,dealYears()-1))}}
+const takeDeal=d=>{S.wage=d.wage;S.bonus=d.bonus;S.cash+=d.fee||0;S.con=d.con;S.cool=Math.max(S.cool,2);S.st.ref=0;news(`New deal at ${me().name}, ${until(d.con)}`);addLove(2);sfx('coin')};
+/* after each game: bids, a new deal from your club, or a pre-contract. One at a time. */
+function market(){
+  const w=winNow(),ex=S.rep-me().str;S.vals=[...(S.vals||[]),Math.round(valueNow())].slice(-30);
+  if(w&&S.st.w!==w[2]){if(S.st.w||w[2]==='January'){S.cool=0;S.st.no=0;S.st.signed=0;S.st.bids=0;news(`The ${w[2]} transfer window is open`)}S.st.w=w[2]}
+  else if(!w&&S.st.w&&!S.st.w.endsWith('x')){news(`The ${S.st.w} transfer window has closed`);S.st.w+='x'}
+  if(S.talk>0)S.talk--;
+  if(S.pre)return;
+  if(w&&!S.cool&&!S.st.signed&&(S.st.bids||0)<2&&ex>-2&&Math.random()<clamp(.28+ex*.02,.1,.65)){const o=bids(6,ri(1,3));if(o.length){S.st.bids=(S.st.bids||0)+1;S.q.push({k:'offers',kind:'bid',o});return}}
+  if(lastYear()&&preTime()&&!S.cool&&Math.random()<.2){const o=findOffers(Math.max(18,me().str-4),S.rep+7,ri(1,2)).map(o=>withTerms(o,S.season+1,1));if(o.length){S.q.push({k:'offers',kind:'pre',o});return}}
+  const keen=gap()>0||(S.hot||0)>.5,worth=wageFor(me().str,S.rep)>S.wage*1.2;
+  if(keen&&!S.talk&&(S.st.ref||0)<2&&S.res.length>=8&&(lastYear()||worth&&S.con===S.season+1)&&Math.random()<(lastYear()?.11:.06))S.q.push({k:'offers',kind:'deal',o:[],deal:newDeal()});
+}
+/* the summer. Returns the screens to show after the season review */
+function summer(rel,out){
+  const my=me().str,done=S.con<S.season,pre=S.pre;S.pre=null;
+  if(pre&&S.clubs[pre.club].div<4)return [{k:'offers',kind:'move',o:[pre]}];
+  if(pre)news(`${RAW[pre.club].name} drop out of the SPFL and the move's off`);
+  if(rel){let o=findOffers(18,Math.max(26,S.rep+4),3);if(!o.length)o=[offerFrom(inDiv(3).sort((a,b)=>S.clubs[a].str-S.clubs[b].str)[0])];return [{k:'offers',kind:'rel',out,o:o.map(o=>withTerms(o,S.season,1))}]}
+  if(done)return [{k:'offers',kind:'free',o:findOffers(Math.max(18,my-5),S.rep+8,3).map(o=>withTerms(o,S.season,1)),deal:{...newDeal(),wage:nice(Math.max(S.wage,wageFor(my,S.rep))),con:S.season+dealYears()-1}}];
+  const o=bids(8,3),deal=S.con<=S.season+1&&(wageFor(my,S.rep)>S.wage*1.08||S.con===S.season)&&Math.random()<.65?newDeal():null;
+  return [...(o.length?[{k:'offers',kind:'bid',sum:1,o}]:[]),...(deal?[{k:'offers',kind:'deal',sum:1,o:[],deal}]:[])]}
+function windowHtml(){
+  const w=winNow(),W=WINS(),end=S.pre?`You've agreed to join ${esc(RAW[S.pre.club].name)} in the summer.`:lastYear()?'Your contract ends this summer.':'';let h;
+  if(w){const n=gamesTo(w[1]);h=`<b>${cap(w[2])} transfer window open.</b> ${n?`It closes in ${pl(n,'game')}.`:'It\'s deadline day: the window shuts when this game kicks off.'}`}
+  else if(S.week<W[1][0]){const n=gamesTo(W[1][0]);h=`<b>Transfer window closed.</b> It opens again in ${pl(n,'game')}.`}
+  else h='<b>Transfer window closed</b> until the summer.';
+  return `<p class="win ${w?'open':''}">${h}${end?' '+end:''}</p>`}
+function scrDeal(){
+  const v=valueNow(),h=S.vals||[],old=h.length>5?h[h.length-6]:h[0]??v,ch=roundV(v)-roundV(old),rich=S.clubs.map((c,i)=>i).filter(i=>i!==S.club&&S.clubs[i].div<4&&canAfford(i)).sort((a,b)=>S.clubs[a].str-S.clubs[b].str),bigger=rich.filter(i=>S.clubs[i].str>me().str);
+  const pts=[...h,v],mx=Math.max(...pts)*1.08,mn=Math.min(...pts)*.92,ln=pts.map((y,i)=>`${(i/(pts.length-1||1)*296+2).toFixed(1)},${(62-(y-mn)/(mx-mn||1)*56).toFixed(1)}`).join(' ');
+  put(`<section class="panel"><h2>Your value</h2><div class="val"><div><b class="big">${money(v)}</b><p class="${ch>0?'good':ch<0?'bad':'muted'}">${ch?`${ch>0?'Up':'Down'} ${money(Math.abs(ch))} over your last five games`:'No change lately'}</p></div>${pts.length>3?`<svg viewBox="0 0 300 66" role="img" aria-label="Your value over the last ${h.length} games"><polyline points="${ln}" fill="none" stroke="var(--claret)" stroke-width="3" stroke-linejoin="round"/></svg>`:''}</div>
+   <p>Your rating, form, age and the time left on your contract all count. ${lastYear()?'It drops in the last year of a deal, because clubs know they could soon get you for nothing.':'The more you\'re worth, the fewer clubs can afford you.'}</p>
+   <p style="margin-top:8px">${!rich.length?'No other club could pay that.':bigger.length?`${pl(bigger.length,'bigger club')} could afford you: ${bigger.slice(0,6).map(i=>esc(RAW[i].name)).join(', ')}${bigger.length>6?' and more':''}.`:`No bigger club could pay that at the moment.`}</p></section>
+  <section class="panel" style="margin-top:20px"><h2>Your contract</h2><div class="bignum"><div><b>${gbp(S.wage)}</b>a week</div><div><b>${S.con>S.season?S.con-S.season+1:'Last'}</b>${S.con>S.season?'seasons, including this one':'season of your deal'}</div></div>
+   <p>With ${esc(me().name)} ${until(S.con)}. ${S.pre?`You've signed a pre-contract with <b>${esc(RAW[S.pre.club].name)}</b>, on ${gbp(S.pre.wage)} a week from the summer.`:lastYear()?(preTime()?'Other clubs can now offer you a pre-contract, to join them for nothing in the summer.':'If nobody offers a new deal by January, other clubs can start talking to you about a free move in the summer.'):'If another club wants you before then, they\'ll have to pay for you.'}</p></section>
+  <section class="panel" style="margin-top:20px"><h2>Transfer window</h2>${windowHtml()}</section>`)}
+
 /* ---- closing a week ---- */
 function finishWeek(res){ // res: my result {mine:[a,b,x,y]}
   if(proper()){playSlot(res);S.now=null}
@@ -1477,13 +1546,10 @@ function finishWeek(res){ // res: my result {mine:[a,b,x,y]}
   S.st.wk=(S.st.wk||0)+1;
   if(proper()?S.week>=CAL.length:S.week>=weeks()){S.q.push({k:'season'});return}
   if(Math.random()<TUNE.eventOdds*(proper()?.8:1)){const seen=S.lastEv||[];let i;do i=ri(0,EV.length-1);while(seen.includes(i)||(EV[i][2]?.inj&&S.inj>0));S.lastEv=[i,...seen].slice(0,10);S.q.push({k:'event',i})}
-  const ex=S.rep-me().str;
-  if(winOpen()){
-    if(!S.st.win){S.st.win=1;S.cool=0;news('The January transfer window is open')}
-    if(!S.cool&&ex>0&&Math.random()<Math.min(.7,.3+ex*.02)){const o=findOffers(me().str+3,S.rep+6,ri(1,3));if(o.length)S.q.push({k:'offers',o,stay:1})}
-  }else if(S.st.win===1){S.st.win=2;news('The January transfer window has closed')}
+  market();
 }
 function closeSeason(){
+  const cold=gap()<-17; // the manager's made his mind up
   const fm=proper();if(!fm)for(let d=0;d<4;d++)for(let w=S.week;w<weeks(d);w++)for(const [a,b] of round(d,w))book(a,b,Math.min(9,poisson(lam(a,b,1))),Math.min(9,poisson(lam(b,a,0)))); // longer divisions play out their games
   if(S.tot.app===S.hist.reduce((n,h)=>n+h.app,0)){S.tot.g+=S.st.g;S.tot.a+=S.st.a;S.tot.app+=S.st.app;S.tot.h=(S.tot.h||0)+(S.st.h||0)}
   const lg=fm?S.st.wk/18:weeks()/18,lgw=fm?leagueGames(divOf())/18:lg;
@@ -1500,9 +1566,8 @@ function closeSeason(){
     c.sz=sizeOf(i);c.sz=clamp(c.sz+(c.str-c.sz)*(i===S.club?.15:.04),8,95)}); // staying up, or going up, slowly makes a club bigger; faster with you there
   addLove((r.champ?8:0)+(r.up&&!r.champ?6:0)+(poty?5:0)+(r.boot?3:0)-(r.down?4:0));
   const hon=S.q.filter(q=>q.k==='honour');S.season++;S.age++;S.cards+=1;startSeason();S.trust=clamp(S.trust*.75+(clubBar(S.club)+2)*.25,0,99);
-  const my=S.clubs[S.club].str,out=S.clubs[S.club].div>3,rel=out||S.rep<my-22;
-  let o=rel?findOffers(18,Math.max(26,S.rep+4),3):findOffers(my+2,S.rep+8,3);if(out&&!o.length)o=[offerFrom(inDiv(3).sort((a,b)=>S.clubs[a].str-S.clubs[b].str)[0])];
-  S.q=[r,...hon,{k:'offers',o,stay:!rel,rel,out,renew:rel?null:{wage:Math.max(S.wage,wageFor(my,S.rep)),bonus:Math.max(S.bonus,nice(wageFor(my,S.rep)*.2))}}];
+  const my=S.clubs[S.club].str,out=S.clubs[S.club].div>3,rel=out||S.con<S.season&&(S.rep<my-22||cold&&!S.pre&&Math.random()<.6);
+  S.q=[r,...hon,...summer(rel,out)];
 }
 
 /* ============ SCREENS ============ */
@@ -1514,7 +1579,7 @@ function bar(show=true){
   $('#nav').hidden=!show;const c=S.club>=0?me():null;
   $('#bar').innerHTML=`<div class="who">${c?shirt(kitOf(c),S.num):''}<div><b>${esc(S.name)}</b><span>${c?esc(c.name)+', age '+S.age+(S.nick?`<br>“${esc(S.nick.t)}”`:''):'Trialist, age 17'}</span></div></div>`+
    (c?`<div class="stat"><b>${gbp(S.cash)}</b><span>Cash</span></div><div class="stat"><b>${S.cards}</b><span>Goal Cards</span></div><div class="stat"><b>${Math.round(S.rep)}</b><span>Rating</span></div><div class="stat"><b>${S.st.g} / ${S.st.a}</b><span>Goals / assists</span></div>`:'');
-  $('#nav').innerHTML=[['match','Next match'],['fixtures','Fixtures'],['shop','Spend'],['table','Tables'],['career','Career'],['settings','Settings']].map(([k,n])=>`<button aria-current="${tab===k}" ${act(()=>{tab=k;render()})}>${n}</button>`).join('');
+  $('#nav').innerHTML=[['match','Next match'],['fixtures','Fixtures'],['shop','Spend'],['table','Tables'],['deal','Contract'],['career','Career'],['settings','Settings']].map(([k,n])=>`<button aria-current="${tab===k}" ${act(()=>{tab=k;render()})}>${n}</button>`).join('');
 }
 function render(){
   acts={};$('#title').hidden=true;$('#app').hidden=false;cancelAnimationFrame(raf);cv.classList.add('off');
@@ -1524,7 +1589,7 @@ function render(){
   if(!S.q.length&&S.club>=0&&S.week>=(proper()?CAL.length:weeks()))S.q.push({k:'season'});
   const q=S.q[0];
   if(q){bar(false);if(q.k==='season'){S.q.shift();closeSeason();return render()}return ({event:scrEvent,offers:scrOffers,done:scrSeason,cup:scrCup,honour:scrHonour})[q.k](q)}
-  bar();({match:scrMatch,fixtures:scrFixtures,shop:scrShop,table:scrTable,career:scrCareer,settings:scrSettings})[tab]();
+  bar();({match:scrMatch,fixtures:scrFixtures,shop:scrShop,table:scrTable,deal:scrDeal,career:scrCareer,settings:scrSettings})[tab]();
 }
 const next=()=>{S.q.shift();render()};
 const cardHand=n=>n?`<div class="hand">${Array.from({length:Math.min(n,8)},(_,i)=>`<div class="gc" style="--r:${(i-3)*2.2}deg"><span>${ballSvg}Goal<br>Card</span></div>`).join('')}</div>`:'<div class="hand"><p class="empty">No Goal Cards left. You\'ll have to play on without chances until you can afford one, or your luck turns.</p></div>';
@@ -1534,7 +1599,7 @@ function scrCup(q){const [a,b,x,y,n,w]=q.r;put(`<section class="panel solo" styl
 function scrMatch(){
   const [a,b]=myFix(),home=a===S.club,A=club(a),B=club(b),[ka,kb]=home?kits(A,B):kits(B,A).reverse(),d=divOf(),n=S.ch,pr=cardPrice(),inj=S.inj>0,ro=role();
   const side=(c,k,num)=>`<div>${shirt(k,num)}<b>${esc(c.name)}</b><span>${place(c.id)}, strength ${Math.round(c.str)}</span></div>`;
-  put(`<div class="two"><section class="panel">${proper()?`<h2>${compName(myFx())}</h2><p class="muted">Season ${S.season}, ${roundName(myFx())}${legNote(myFx())}${winOpen()?'. <b>Transfer window open</b>':''}</p>`:`<p class="muted">Season ${S.season}, week ${S.week+1} of ${weeks()}. ${scot?LEAGUES[d]:dn(d)+', '+LEAGUES[d]}${winOpen()?'. <b>Transfer window open</b>':''}</p>`}
+  put(`<div class="two"><section class="panel">${proper()?`<h2>${compName(myFx())}</h2><p class="muted">Season ${S.season}, ${roundName(myFx())}${legNote(myFx())}</p>`:`<p class="muted">Season ${S.season}, week ${S.week+1} of ${weeks()}. ${scot?LEAGUES[d]:dn(d)+', '+LEAGUES[d]}</p>`}${windowHtml()}
    ${derbyOf(a,b)?`<p class="derby"><b>${derbyOf(a,b)}</b> Goals and assists pay half as much again. Score in a win and it counts double for your rating.</p>`:''}<div class="fix">${side(A,ka,home?S.num:'')}<i>v</i>${side(B,kb,home?'':S.num)}</div>
    <div class="scout">${(()=>{const o=home?B:A,x=STYLES[styleOf(o.id)],k=KEEPERS[keeperOf(o.id)],w=WEATHER[S.wx||'dry'];return [x,k,[w[0]+(S.night?', floodlit':''),w[1]]].map(([a,b])=>`<div><b>${a}</b><span>${b||'Nothing to worry about.'}</span></div>`).join('')})()}</div>
    ${!inj&&ro!=='out'&&marked()>.1?`<p class="mk"><b>${marked()>.32?'Marked man.':'Word\'s getting round.'}</b> ${marked()>.32?'You\'ve been scoring for fun, so they\'ll stay tight to you and the keeper\'s done his homework.':'You\'ve been in the goals, so expect closer attention.'}</p>`:''}${inj?`<div class="chn"><b>Injured</b><span>You're out for ${pl(S.inj,'week')}.</span></div><div class="row"><button class="go" ${act(()=>playMatch(false))}>Watch from the stand</button><button ${S.cash<S.wage?'disabled':''} ${act(()=>{S.cash-=S.wage;S.inj--;render()})}>Private physio, one week sooner (${gbp(S.wage)})</button></div>`:
@@ -1600,12 +1665,23 @@ function scrEvent(q){
   const e=EV[q.i];if(!q.res&&e[2]){q.res=['',applyFx(e[2])];if(q.res[1].length)news(e[0]+': '+q.res[1].map(r=>r[1]).join(', '));save();bar(false)}
   put(`<div class="solo incident"><h2 style="color:#fff">${q.paid?'You paid '+gbp(q.paid)+' for this':'Incident card'}</h2><div class="slip"><h2>${e[0]}</h2><p>${e[1]}</p>${q.res?`${q.res[0]?`<p><b>${q.res[0]}</b></p>`:''}<div class="row">${q.res[1].map(([g,t])=>`<b style="font:700 32px/1 var(--head)" class="${g?'good':'bad'}">${t}</b>`).join('')}</div>`:''}</div>
   <div class="row">${q.res?`<button class="go" ${act(next)}>Carry on</button>`:e[3].map(([n,f],i)=>`<button class="${i?'':'go'}" ${act(()=>{const [t,fx]=f();q.res=[t,applyFx(fx)];if(q.res[1].length)news(e[0]+': '+q.res[1].map(r=>r[1]).join(', '));render()})}>${n}</button>`).join('')}</div></div>`)}
-function offerRow(o,fn){const c=club(o.club);return `<div class="offer">${shirt(kitOf(c),S.num)}<div><h3>${esc(c.name)}</h3>${o.club===S.fan?'<p class="mine">Your club want you!</p>':''}${S.club>=0&&derbyOf(S.club,o.club)?`<p class="bad">Your rivals. The ${esc(me().name)} fans won\'t forgive you.</p>`:''}<p class="muted">${dn(c.div)}, strength ${Math.round(c.str)}, ${likely(o.club)}</p><div class="terms"><span><b>${gbp(o.wage)}</b> a week</span><span><b>${gbp(o.fee)}</b> signing on</span><span><b>${gbp(goalPay(o.club))}</b> a goal</span><span><b>${gbp(assistPay(o.club))}</b> an assist</span>${o.cards?`<span><b>${pl(o.cards,'Goal Card')}</b></span>`:''}</div></div><button class="go" ${act(fn)}>Sign</button></div>`}
+function offerRow(o,fn,yes='Sign'){const c=club(o.club);return `<div class="offer">${shirt(kitOf(c),S.num)}<div><h3>${esc(c.name)}</h3>${o.club===S.fan?'<p class="mine">Your club want you!</p>':''}${S.club>=0&&derbyOf(S.club,o.club)?`<p class="bad">Your rivals. The ${esc(me().name)} fans won\'t forgive you.</p>`:''}<p class="muted">${dn(c.div)}, strength ${Math.round(c.str)}, ${likely(o.club)}</p>${o.bid?`<p>They'll pay <b>${money(o.bid)}</b> for you.</p>`:''}<div class="terms"><span><b>${gbp(o.wage)}</b> a week</span>${o.con?`<span>Contract <b>${until(o.con)}</b></span>`:''}<span><b>${gbp(o.fee)}</b> signing on</span><span><b>${gbp(goalPay(o.club))}</b> a goal</span><span><b>${gbp(assistPay(o.club))}</b> an assist</span>${o.cards?`<span><b>${pl(o.cards,'Goal Card')}</b></span>`:''}</div></div><button class="go" ${act(fn)}>${yes}</button></div>`}
 function scrOffers(q){
-  const c=me();
-  put(`<section class="panel solo"><h2>${q.rel?'Released':q.renew?(q.o.length?'Summer transfer window':'New season, same shirt'):'January transfer window'}</h2><p>${q.rel?`${esc(c.name)} ${q.out?'have dropped out of the SPFL, so your contract is up':'won\'t be renewing your deal'}. ${q.o.length?'These clubs will have you.':''}`:q.renew?`${esc(c.name)} want you for another year on ${gbp(q.renew.wage)} a week.`:`Your agent's on the phone. Your form has been noticed, and you're on ${gbp(S.wage)} a week at ${esc(c.name)}.`}</p>
-  <div class="offers">${q.o.map(o=>offerRow(o,()=>{sign(o);next()})).join('')}</div>
-  ${q.stay||!q.o.length?`<p style="margin:18px 0 0"><button class="${q.o.length?'quiet':'go'}" ${act(()=>{if(q.renew){S.wage=q.renew.wage;S.bonus=q.renew.bonus}S.cool=2;next()})}>Stay at ${esc(c.name)}</button></p>`:''}</section>`)}
+  const c=me(),nm=esc(c.name),kind=q.kind||(q.rel?'rel':q.renew?'free':'bid'),d=q.deal||(q.renew?{...q.renew,con:S.season}:null),many=q.o.length>1; // the fallbacks are for careers saved on the old offer screen
+  const terms=d?`<div class="terms deal"><span><b>${gbp(d.wage)}</b> a week, from ${gbp(S.wage)}</span><span>Contract <b>${until(d.con)}</b></span>${d.fee?`<span><b>${gbp(d.fee)}</b> signing on</span>`:''}</div>`:'';
+  const T={
+   bid:[q.sum?'Summer transfer window':cap((winNow()||[0,0,'transfer'])[2])+' transfer window',`${nm} have accepted ${many?'bids':'a bid'} for you, so it's up to you. You're on ${gbp(S.wage)} a week, ${until(S.con)}.`,`Stay at ${nm}`],
+   free:['Your contract\'s up',`${nm} want to keep you.${q.o.length?' You\'re a free agent though, and other clubs don\'t have to pay a fee, so there\'s more in it for you.':' Nobody else has been in touch.'}`,`Sign again with ${nm}`],
+   rel:['Released',`${nm} ${q.out?'have dropped out of the SPFL, so your contract is up':'won\'t be renewing your deal'}. ${q.o.length?'These clubs will have you.':''}`],
+   pre:['Pre-contract offer',`Your deal at ${nm} ends this summer, so you can agree now to join ${many?'one of these clubs':'this club'} for nothing when it does. You'd see out the season here first.`,'Not now'],
+   deal:['A new contract',`${nm} want to tie you down. ${q.sum?'':lastYear()?'Turn it down and they might come back with more, or you could see who else wants you when your deal ends.':'Turn it down and your current deal carries on.'}`],
+   move:['Off to '+esc(RAW[q.o[0]?.club]?.name||''),'Your contract\'s up, and the move you agreed is going through.']}[kind];
+  put(`<section class="panel solo"><h2>${T[0]}</h2><p>${T[1]}</p>${terms}
+  ${q.o.length?`<div class="offers">${q.o.map(o=>offerRow(o,()=>{
+    if(kind==='pre'){S.pre=o;moveTrust(-3);addLove(-4);news(`${S.name} agrees to join ${RAW[o.club].name} in the summer`)}else sign(o);
+    if(kind==='bid')S.q=S.q.filter(x=>x===q||x.kind!=='deal');next()},kind==='pre'?'Agree':kind==='move'?'Join up':'Sign')).join('')}</div>`:''}
+  ${kind==='deal'?`<div class="row" style="margin-top:18px"><button class="go" ${act(()=>{takeDeal(d);next()})}>Sign it</button><button class="quiet" ${act(()=>{S.st.ref=(S.st.ref||0)+1;S.talk=9;news(`${S.name} turns down a new deal`);next()})}>Turn it down</button></div>`:
+   T[2]?`<p style="margin:18px 0 0"><button class="${q.o.length?'quiet':'go'}" ${act(()=>{if(d)takeDeal(d);S.cool=kind==='pre'?7:2;next()})}>${T[2]}</button></p>`:''}</section>`)}
 function scrSeason(q){
   const mx=Math.max(1,...q.votes.map(v=>v[1])),c=RAW[q.club];
   put(`<section class="panel solo"><h1>${q.poty?'Player of the Year!':q.champ?'Champions!':q.up?'Promoted!':q.down?'Relegated':'Season over'}</h1><p>${esc(c.name)} finished ${ord(q.pos)} in ${scot&&q.d<2?'the ':''}${dn(q.d)}.${q.up?(q.po?' You go up through the play-offs!':' You go up.'):q.out?' They lost the play-off and drop out of the SPFL.':q.down?(q.po?' They go down through the play-offs.':' The club goes down.'):''}${q.cups?.length?` You won the ${q.cups.map(k=>CUPS[k]).join(' and the ')}.`:''}</p>
@@ -1712,7 +1788,7 @@ async function trial(){
   S.rep=14+q*44;const tgt=24+q*44+(q>.95&&n>3?7:0);
   const pool=S.clubs.map((c,i)=>i).filter(i=>S.clubs[i].div<4&&S.clubs[i].str<=tgt+2).sort((x,y)=>S.clubs[y].str-S.clubs[x].str).slice(0,4).sort(()=>Math.random()-.5).slice(0,q>.6?3:q>.2?2:1);
   if(S.fan!=null&&!pool.includes(S.fan)&&S.clubs[S.fan].str<=tgt+2&&S.clubs[S.fan].str>=tgt-16)pool[pool.length>2?2:pool.length]=S.fan;
-  const os=(pool.length?pool:[scot?41:39]).sort((x,y)=>S.clubs[y].str-S.clubs[x].str).map(offerFrom).map(o=>({...o,cards:0,fee:nice(o.fee/2)}));
+  const os=(pool.length?pool:[scot?41:39]).sort((x,y)=>S.clubs[y].str-S.clubs[x].str).map(offerFrom).map(o=>({...o,cards:0,fee:nice(o.fee/2),con:S.season}));
   acts={};put(`<section class="panel solo"><h1>${q>.75?'They\'re queueing up':q>.4?'You\'ve got offers':q>.1?'Somebody rang':'One club took pity'}</h1><ul class="feed">${list()}</ul><div class="offers">${os.map(o=>offerRow(o,()=>{sign(o);S.cool=0;tab='match';render()})).join('')}</div><p class="muted" style="margin-top:14px">You start with ${TUNE.startCards} Goal Cards and ${gbp(TUNE.startCash)}.</p></section>`);
 }
 
@@ -1744,7 +1820,7 @@ $('#newform').onsubmit=e=>{e.preventDefault();const b=$('#start'),w=$('#pworld')
 addEventListener('resize',fit);fit();
 document.fonts?.ready.then(()=>bgKey='');
 showTitle();
-window.GoalCard={report,marked,role,gap,view,pickMe,playMatch,EV,pickDraw,applyFx,drawPrice,cardPrice,VAR,Sim,Bot,TUNE,get S(){return S},set S(v){S=v;useWorld(v.world)},render,live:()=>live,K};
+window.GoalCard={valueNow,budget,canAfford,winNow,WINS,gamesTo,market,summer,bids,report,marked,role,gap,view,pickMe,playMatch,EV,pickDraw,applyFx,drawPrice,cardPrice,VAR,Sim,Bot,TUNE,get S(){return S},set S(v){S=v;useWorld(v.world)},render,live:()=>live,K};
 }
 </script>
 </body>
