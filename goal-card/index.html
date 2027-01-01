@@ -271,7 +271,7 @@ const SCOT_LEAGUES=['Premiership','Championship','League One','League Two'];
 const SCOT=[
  [['Celtic','#0a8a43','#ffffff','hoops',95],['Rangers','#1b458f','#ffffff','plain',95],['Hearts','#7a1230','#ffffff','plain',87],['Hibernian','#00703c','#ffffff','sleeves',79],['Aberdeen','#d5001c','#ffffff','plain',79],['Falkirk','#14234b','#ffffff','plain',79],
   ['Dundee United','#f26a21','#141414','plain',77,'Dundee Utd'],['Motherwell','#f6b221','#7a1230','band',76],['Dundee','#101f4d','#ffffff','plain',74],['St Johnstone','#1d4fb4','#ffffff','plain',74],['St Mirren','#141414','#ffffff','stripes',71],['Kilmarnock','#1f4fa8','#ffffff','stripes',70]],
- [['Partick Thistle','#ffd21c','#c4122e','stripes',69,'Partick'],['Raith Rovers','#13264f','#ffffff','plain',66,'Raith'],['Livingston','#f9c80e','#141414','plain',66],['Dunfermline Athletic','#141414','#ffffff','stripes',65,'Dunfermline'],['Stenhousemuir','#7b1c35','#ffffff','plain',62],
+ [['Partick Thistle','#ffd21c','#c4122e','stripes',69,'Partick'],['Raith Rovers','#13264f','#ffffff','plain',66,'Raith'],['Livingston','#f9c80e','#141414','plain',66],['Dunfermline Athletic','#141414','#ffffff','stripes',65,'Dunfermline'],['Stenhousemuir','#7b1c35','#ffffff','plain',60],
   ['Inverness CT','#1a4aa0','#d0142c','stripes',61,'Inverness'],['Ayr United','#ffffff','#141414','plain',60,'Ayr'],['Arbroath','#7d1533','#ffffff','plain',57],['Greenock Morton','#1c4c9c','#ffffff','hoops',55,'Morton'],["Queen's Park",'#141414','#ffffff','hoops',52]],
  [['Ross County','#13213f','#d0142c','plain',60],['Hamilton Accies','#d0142c','#ffffff','hoops',56,'Accies'],['East Kilbride','#1d4fa0','#f7c600','plain',51],['Airdrieonians','#ffffff','#d5001c','vee',49,'Airdrie'],['Cove Rangers','#1b57b5','#ffffff','plain',46,'Cove'],
   ['Peterhead','#1552b0','#ffffff','plain',45],['Montrose','#1a4fb0','#ffffff','plain',44],['Alloa Athletic','#f7b60d','#141414','hoops',44,'Alloa'],['East Fife','#f3b51b','#141414','stripes',43],['Queen of the South','#1c4aa6','#ffffff','plain',42,'Queens']],
@@ -286,6 +286,10 @@ let RAW=FAKE,LEAGUES=FAKE_LEAGUES,scot=false;
 const useWorld=w=>{scot=w==='scot';RAW=scot?SCOT:FAKE;LEAGUES=scot?SCOT_LEAGUES:FAKE_LEAGUES};
 const shortOf=c=>c.short||c.name.split(' ')[0], dn=d=>scot?LEAGUES[d]:'Division '+(d+1);
 const baseStr=i=>RAW[i].str??fakeStr(i),baseDiv=i=>RAW[i].div??Math.floor(i/PER);
+/* how big a club is, whatever this season's form says: crowd, budget, full or part time. Form drifts back to it. */
+const SIZE={Stenhousemuir:47,Arbroath:54,'East Kilbride':47,'Ross County':65,'Inverness CT':63,Falkirk:74,Livingston:67,"Queen's Park":56,Airdrieonians:53,'Dunfermline Athletic':66,Spartans:33};
+const sizeOf=i=>S.clubs[i].sz??(scot&&SIZE[RAW[i].name]||baseStr(i)),DIVMID=[81,64,48,32,16];
+const settle=i=>{const z=sizeOf(i);return z+(DIVMID[Math.min(4,S.clubs[i].div)]-z)*.25};
 const fakeStr=i=>{const d=Math.floor(i/PER),n=i%PER;return [[92,70],[74,54],[58,38],[42,22]][d].reduce((a,b)=>a+(b-a)*n/9)};
 const FIRST='Callum,Ewan,Marco,Lewis,Tariq,Jonas,Dele,Rory,Finn,Kofi,Aidan,Luca,Stefan,Craig,Yusuf,Owen,Mateo,Angus,Reece,Hamza'.split(',');
 const LAST='Drummond,Okoro,Pell,Marsden,Voss,Quigley,Strachan,Adeyemi,Lindqvist,Barrow,Tennant,Moretti,Haigh,Sorley,Kaplan,Whitlock,Ferro,Nwosu,Baird,Castell'.split(',');
@@ -1248,7 +1252,7 @@ function playSlot(mine){
 function ensureSlot(){while(S.week<CAL.length){if(!S.now||S.now.i!==S.week)makeNow();if(myFx())return;playSlot(null);S.week++}}
 /* promotion and relegation by the real rules */
 function moveClubs(){
-  const T=[0,1,2,3].map(table),go=(c,d)=>{const f=S.clubs[c];f.str+=d<f.div?6:-4;f.div=d},done=[...S.po,...(S.poKeep||[])];
+  const T=[0,1,2,3].map(table),go=(c,d)=>{const f=S.clubs[c];f.str+=d<f.div?3:-2;f.div=d},done=[...S.po,...(S.poKeep||[])];
   S.rank=T.flat();const cw=S.cup.S.win;S.euro=T[0].slice(0,4);S.euro.push(cw!=null&&!S.euro.includes(cw)&&S.clubs[cw].div<4?cw:T[0][4]);
   const swaps=[];for(let i=0;i<3;i++)swaps.push([T[i+1][0],T[i][T[i].length-1]]);
   for(const [lv,safe] of [[0,T[0][10]],[1,T[1][8]],[2,T[2][8]],[3,T[3][9]]]){const f=done.find(t=>t.lv===lv&&t.rd==='final');if(f&&f.w!==safe)swaps.push([f.w,safe])}
@@ -1280,6 +1284,7 @@ function addLove(n,c=S.club){
 function setupStory(){
   if(S.club<0)return;
   S.face??=cfg.face||randomFace();S.dby??={};S.moves??=[];if(!S.res){S.res=[];if(S.week)S.resLate=1}
+  if(!S.sized){S.sized=1;if(S.season>1)S.clubs.forEach((c,i)=>{if(i!==S.club&&c.div<5)c.str+=(settle(i)-c.str)*.6})}
   if(S.hot===undefined){const h=S.hist[0],p=S.st.app>4||!h?S.st:h;S.hot=p.app?(p.g+p.a)/p.app:0}
   if(S.trust===undefined)S.trust=clubBar(S.club)+(S.season>1||S.st.g>=4?8:S.week?0:-9)-edge(S.club);
   if(!S.love){S.love={};for(const h of S.hist){for(const e of h.by?.length?h.by:[{c:h.club,g:h.g,a:h.a,app:h.app}])S.love[e.c]=(S.love[e.c]||0)+e.g+e.a*.6+e.app*.15;S.love[h.club]+=(h.pos===1?8:0)+(h.poty?5:0)+(h.cups||[]).length*10}
@@ -1347,7 +1352,7 @@ const likely=c=>{const g=newTrust(c)+edge(c)-clubBar(c);return g>=3?'you should 
 
 /* ============ CAREER REPORT ============ */
 /* a short plain-text record to paste to whoever is balancing the game. Nothing is sent anywhere by itself. */
-const BUILD='30 Dec 2026, v20';
+const BUILD='1 Jan 2027, v21';
 const RO={'':'S',sub:'B',bench:'U',out:'N',inj:'I'};
 /* one game: role, then chances:goals/assists if a card was used */
 const gameCode=q=>(RO[q.r||'']||'S')+(q.u?`${q.n??'?'}:${q.g}/${q.a}`:'')+(q.w>0?'w':q.w<0?'l':'d');
@@ -1490,8 +1495,9 @@ function closeSeason(){
   S.tot.poty+=poty;S.tot.titles+=pos===1;S.hist.unshift({s:S.season,age:S.age,club:S.club,d,pos,g,a,app:S.st.app,h:S.st.h||0,by:S.st.by,poty,boot:r.boot,cups:S.st.cups||[]});
   /* move clubs between divisions */
   if(fm){moveClubs();const n=S.clubs[S.club].div;r.up=n<d;r.down=n>d;r.out=n>3;r.po=pos>1&&pos<(d?10:12)}
-  else{const all=[0,1,2,3].map(table);for(let i=0;i<3;i++){for(const c of all[i].slice(-2)){S.clubs[c].div=i+1;S.clubs[c].str-=4}for(const c of all[i+1].slice(0,2)){S.clubs[c].div=i;S.clubs[c].str+=6}}}
-  const mid=[81,64,48,32,16];for(const c of S.clubs)if(c.div<5)c.str=clamp(c.str+(mid[c.div]-c.str)*.08+rnd(-3,3),c.div===4?8:18,95);
+  else{const all=[0,1,2,3].map(table);for(let i=0;i<3;i++){for(const c of all[i].slice(-2)){S.clubs[c].div=i+1;S.clubs[c].str-=2}for(const c of all[i+1].slice(0,2)){S.clubs[c].div=i;S.clubs[c].str+=3}}}
+  S.clubs.forEach((c,i)=>{if(c.div>4)return;c.str=clamp(c.str+(settle(i)-c.str)*.25+rnd(-3.5,3.5),c.div===4?8:18,95);
+    c.sz=sizeOf(i);c.sz=clamp(c.sz+(c.str-c.sz)*(i===S.club?.15:.04),8,95)}); // staying up, or going up, slowly makes a club bigger; faster with you there
   addLove((r.champ?8:0)+(r.up&&!r.champ?6:0)+(poty?5:0)+(r.boot?3:0)-(r.down?4:0));
   const hon=S.q.filter(q=>q.k==='honour');S.season++;S.age++;S.cards+=1;startSeason();S.trust=clamp(S.trust*.75+(clubBar(S.club)+2)*.25,0,99);
   const my=S.clubs[S.club].str,out=S.clubs[S.club].div>3,rel=out||S.rep<my-22;
